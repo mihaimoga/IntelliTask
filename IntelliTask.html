@@ -71,6 +71,84 @@
 						<li><strong>Installed Programs</strong>: Shows computer installed programs.</li>
 					</ul>
 
+					<h2>Roadmap</h2>
+					<p>These are ideas for future versions of <em>IntelliTask</em>. They are a plan and not a promise: they have no dates or version numbers, their order can change, and some of them may never be built. Each idea starts from what <em>IntelliTask</em> does today and ends with a "Done when" line, so it is clear when it is finished.</p>
+
+					<h3>1. A richer and faster process list</h3>
+					<p>The process list shows seven columns today: PID, Process, CPU Usage, Mem Usage, Description, Company and Version, while the introduction above speaks about as many as fifteen parameters. The program already collects the parent process and the full path of each process but does not show them, and the refresh does more work than it needs to, which does not fit a tool that wants to use as little CPU as possible.</p>
+					<ul>
+						<li><strong>More columns, chosen by you</strong>: parent process, priority and full path first, then for example threads, handles, user name and 32-bit or 64-bit, up to the fifteen of the introduction. You decide which columns are shown.</li>
+						<li><strong>Correct memory for big programs</strong>: a program that uses 4 GB or more is shown with a wrong number today. Its memory will be shown correctly, and the private memory may be added.</li>
+						<li><strong>Your own refresh interval</strong>: the list is refreshed every second today. You will be able to change this interval and to pause the refresh.</li>
+						<li><strong>A lighter refresh</strong>: less work for each refresh when many processes are running, so that <em>IntelliTask</em> itself uses less CPU. The widths of the columns will be saved only when they change or when the program closes, and not at every refresh.</li>
+						<li><strong>More details for system processes</strong>: Windows can refuse to give information about some system processes, and then their CPU, memory, path, description, company and version stay empty. <em>IntelliTask</em> will try to show more of them, and an optional mode with administrator rights may be added.</li>
+					</ul>
+					<p><strong>Done when:</strong> you can choose at least fifteen columns, the memory is correct above 4 GB, you can change the refresh interval and, with several hundred processes running, <em>IntelliTask</em> itself uses less CPU than before.</p>
+
+					<h3>2. Safer and more capable process control</h3>
+					<p>Today <strong>Kill process</strong> ends the selected process at once, without asking you. When Windows refuses, for example with "access denied", nothing is shown. Only that one process is ended, never the programs it started, and the command can be reached only from the ribbon: the process list has no right-click menu, no keyboard shortcut and no search.</p>
+					<ul>
+						<li><strong>A confirmation</strong> before a process is ended, naming the process, and a clear message with the reason when Windows refuses.</li>
+						<li><strong>End a process tree</strong>: a process together with the programs it started.</li>
+						<li><strong>Change the priority</strong> of the selected process.</li>
+						<li><strong>A right-click menu</strong> on the process list with the commands of the ribbon and a few more, such as <em>Open file location</em> and <em>Copy path</em>, and the <kbd>Delete</kbd> key for <strong>Kill process</strong>.</li>
+						<li><strong>A search box</strong> to find a process by name or by PID.</li>
+					</ul>
+					<p><strong>Done when:</strong> a process cannot be ended by one wrong click, every failure is explained, and the main commands can be reached from the ribbon, from the right-click menu and from the keyboard.</p>
+
+					<h3>3. Services, performance graphs and network status</h3>
+					<p>The introduction of <em>IntelliTask</em> speaks about services, graphs of the CPU and memory usage and the network status, but today the program has the process list and two dialogs, <strong>Device Manager</strong> and <strong>Installed Programs</strong>. This idea makes the program match its description.</p>
+					<ul>
+						<li><strong>Services</strong>: the name, description, status and start type of every Windows service, and start, stop and restart for the user who has the rights for it, with a clear message for the user who has not.</li>
+						<li><strong>Performance</strong>: graphs of the total and per-core CPU usage and of the memory usage, and a status bar with the number of processes, the CPU load and the memory in use. The graphs are drawn only while they are visible, to keep the CPU use low. An optional icon in the notification area could show the CPU load.</li>
+						<li><strong>Network</strong>: the data sent and received by each network adapter and, to be evaluated, the program that owns each connection.</li>
+					</ul>
+					<p><strong>Done when:</strong> each of the three views can be opened from the ribbon, and the introduction of this page matches what the program does.</p>
+
+					<h3>4. CPU details with libcpuid</h3>
+					<p><em>IntelliTask</em> shows how much CPU each process uses, but nothing about the CPU itself. The <code>libcpuid</code> library is already in the repository of the project, but the program does not use it yet. A <strong>CPU</strong> window, opened from the ribbon, would show the vendor, the brand name, the number of cores and threads, the cache sizes and the supported instruction sets, with a button that copies the text to the clipboard. Because a small program is part of the promise of the introduction, the growth of the program file will be measured and reported.</p>
+					<p><strong>Done when:</strong> the CPU window can be opened from the ribbon and shows what <code>libcpuid</code> reports for your computer.</p>
+
+					<h3>5. More from Installed Programs and Device Manager</h3>
+					<p>Today <strong>Installed Programs</strong> lists only the names of the programs, in alphabetical order, with no version, publisher, date or size. Windows keeps the list of installed programs in several places (32-bit programs, 64-bit programs and the programs installed only for your user), and the dialog reads only one of them, so some programs are missing. <strong>Device Manager</strong> shows a tree of devices with the details of the selected one, but it has no search and no way to export.</p>
+					<ul>
+						<li><strong>Installed Programs</strong>: sortable columns for version, publisher, install date and size, the 32-bit and 64-bit programs together, the programs installed only for your user, a search box, and a way to save the list, for example as a CSV file.</li>
+						<li><strong>Device Manager</strong>: a search box and a way to copy or save the details of the selected device.</li>
+					</ul>
+					<p><strong>Done when:</strong> <strong>Installed Programs</strong> lists the programs of all the places above with the columns above, and both dialogs can export what they show.</p>
+
+					<h3>6. A comfortable look: dark theme, high DPI, keyboard and languages</h3>
+					<p>Today <em>IntelliTask</em> always uses the light Windows look, it can look blurry when the window is moved to a monitor with a different scale, the four main commands of the ribbon have no key tips (the letters shown when you press Alt), and the texts of the program are in English only.</p>
+					<ul>
+						<li><strong>A dark theme</strong> that follows the Windows setting, or that you can choose.</li>
+						<li><strong>Sharp on every monitor</strong>: the window stays sharp when it is moved between monitors with different scales, from 100% to 200%.</li>
+						<li><strong>Keyboard and accessibility</strong>: key tips for all the ribbon commands, a visible focus, high-contrast colors, and names for the controls so that screen readers can read them.</li>
+						<li><strong>Your language</strong>: the texts of the program will be moved to resources, so that a translation can be added without changing the code. A translation is one of the two kinds of Pull Request that do not need an issue.</li>
+					</ul>
+					<p><strong>Done when:</strong> the program starts in the theme of Windows, looks sharp at 125% to 200% scaling on two monitors of different scales, can be used without a mouse, and has its texts in resources so that a translation can be added without changing the code.</p>
+
+					<h3>7. Builds and releases that anyone can repeat</h3>
+					<p>Today nothing in the project builds <em>IntelliTask</em> automatically: a change is checked only on the computer of whoever makes it, there are no automated tests, and nothing in the repository builds the installer or the zip package. This idea does not change the program, but it helps to keep it working from one version to the next.</p>
+					<ul>
+						<li><strong>An automatic build</strong> for every change: Debug and Release, for 32-bit and 64-bit Windows.</li>
+						<li><strong>Automatic checks</strong>: updates of the tools and libraries that the program uses are proposed automatically and, later, a security scan of the code and tests for the parts of the program that do not need a window.</li>
+						<li><strong>Repeatable releases</strong>: the zip package built from a tag, with the SHA-256 checksum that the update check verifies.</li>
+					</ul>
+					<p><strong>Done when:</strong> every change shows whether the four builds work, the executables of a build can be downloaded from it, and a release can be rebuilt from its tag.</p>
+
+					<h3>How the ideas fit together</h3>
+					<p>The ideas do not depend strictly on each other, but some orders save work:</p>
+					<ul>
+						<li>Idea 7 makes all the others safer, because every change gets a build check, and it does not touch the program, so it is a good first step and can start at any time.</li>
+						<li>Ideas 1 and 2 change the same part of the program, so the faster refresh and the correct memory of idea 1 are a better base for the new columns, the search box and the right-click menu of idea 2.</li>
+						<li>Ideas 3 and 4 add new windows and should reuse the measurements and the dialog code that already exist, and not start a second timer or a second set of counters.</li>
+						<li>Idea 5 is independent and small.</li>
+						<li>Idea 6 is best done after the new windows exist, so that the dark theme, the DPI work and the translations cover them from the start.</li>
+					</ul>
+
+					<h3>Take part</h3>
+					<p>Open an <a href="https://github.com/mihaimoga/IntelliTask/issues" target="_blank">issue</a> or start a <a href="https://github.com/mihaimoga/IntelliTask/discussions" target="_blank">discussion</a> to say which idea matters most to you, to propose a new one, or to argue that one should be dropped. If you want to send code, read the <a href="https://github.com/mihaimoga/IntelliTask/blob/main/CONTRIBUTING.md" target="_blank">Contributing Rules</a> first: an enhancement needs an issue that an administrator has approved, and the code must follow the coding style of the project.</p>
+
 					<h2>Create and Submit your Pull Request</h2>
 					<p>As noted in the <a href="https://github.com/mihaimoga/IntelliTask/blob/main/CONTRIBUTING.md" target="_blank">Contributing Rules</a> for <em>IntelliTask</em>, all Pull Requests need to be attached to a issue on GitHub. So the first step is to create an issue which requests that the functionality be improved (if it was already there) or added (if it was not yet there); in your issue, be sure to explain that you have the functionality definition ready, and will be submitting a Pull Request. The second step is to use the GitHub interface to create the Pull Request from your fork into the main repository. The final step is to wait for and respond to feedback from the developers as needed, until such time as your PR is accepted or rejected.</p>
 				</div>
