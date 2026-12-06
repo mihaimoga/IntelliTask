@@ -531,6 +531,12 @@ History: PJN / 24-02-1997 A number of updates including support for NT 3.1,
                           2. Updated copyright details.
          PJN / 20-06-2026 1. Updated the logic in COSVersion::IsWindows11Version26H1.
                           2. Updated the logic in COSVersion::IsWindows11ActiveDevelopmentBranch.
+         PJN / 05-12-2026 1. Provided a new IsWindowsServer2028 method.
+                          2. Provided a new IsWindowsServer2028Web method.
+                          3. Provided a new IsWindowsServer2028Standard method.
+                          4. Provided a new IsWindowsServer2028Enterprise method.
+                          5. Provided a new IsWindowsServer2028Datacenter method.
+                          6. Provided a new IsWindowsServer2028DomainController method.
 
 Copyright (c) 1997 - 2026 by PJ Naughter (Web: www.naughter.com, Email: pjna@naughter.com)
 
@@ -4684,6 +4690,7 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindows10OrWindowsServer2016(_In_ 
 		!IsWindowsServer2019(lpVersionInformation, bCheckUnderlying) &&
 		!IsWindowsServer2022(lpVersionInformation, bCheckUnderlying) &&
 		!IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) &&
+		!IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) &&
 		!IsWindows11(lpVersionInformation, bCheckUnderlying);
 	else
 		return ((lpVersionInformation->EmulatedPlatform == WindowsNT) &&
@@ -4692,6 +4699,7 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindows10OrWindowsServer2016(_In_ 
 		!IsWindowsServer2019(lpVersionInformation, bCheckUnderlying) &&
 		!IsWindowsServer2022(lpVersionInformation, bCheckUnderlying) &&
 		!IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) &&
+		!IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) &&
 		!IsWindows11(lpVersionInformation, bCheckUnderlying);
 }
 
@@ -4803,13 +4811,13 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025(_In_ LPCOS_VERSI
 		return ((lpVersionInformation->UnderlyingPlatform == WindowsNT) &&
 			((lpVersionInformation->dwUnderlyingMajorVersion > 6) ||
 				((lpVersionInformation->dwUnderlyingMajorVersion == 6) && lpVersionInformation->dwUnderlyingMinorVersion >= 4)) &&
-			(lpVersionInformation->dwUnderlyingBuildNumber >= 25921) &&
+			((lpVersionInformation->dwUnderlyingBuildNumber >= 25921) && (lpVersionInformation->dwUnderlyingBuildNumber < 29706)) &&
 			((lpVersionInformation->OSType == Server) || ((lpVersionInformation->OSType == DomainController))));
 	else
 		return ((lpVersionInformation->EmulatedPlatform == WindowsNT) &&
 			((lpVersionInformation->dwEmulatedMajorVersion > 6) ||
 				((lpVersionInformation->dwEmulatedMajorVersion == 6) && lpVersionInformation->dwEmulatedMinorVersion >= 4)) &&
-			(lpVersionInformation->dwEmulatedBuildNumber >= 25921) &&
+			((lpVersionInformation->dwEmulatedBuildNumber >= 25921) && (lpVersionInformation->dwEmulatedBuildNumber < 29706)) &&
 			((lpVersionInformation->OSType == Server) || ((lpVersionInformation->OSType == DomainController))));
 }
 
@@ -4827,6 +4835,22 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServerVersion24H2(_In_ LPCO
 		return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->dwUnderlyingBuildNumber == 26100) && !IsAzure(lpVersionInformation);
 	else
 		return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->dwEmulatedBuildNumber == 26100) && !IsAzure(lpVersionInformation);
+}
+
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+{
+	if (bCheckUnderlying)
+		return ((lpVersionInformation->UnderlyingPlatform == WindowsNT) &&
+			((lpVersionInformation->dwUnderlyingMajorVersion > 6) ||
+				((lpVersionInformation->dwUnderlyingMajorVersion == 6) && lpVersionInformation->dwUnderlyingMinorVersion >= 4)) &&
+			(lpVersionInformation->dwUnderlyingBuildNumber >= 29706) &&
+			((lpVersionInformation->OSType == Server) || ((lpVersionInformation->OSType == DomainController))));
+	else
+		return ((lpVersionInformation->EmulatedPlatform == WindowsNT) &&
+			((lpVersionInformation->dwEmulatedMajorVersion > 6) ||
+				((lpVersionInformation->dwEmulatedMajorVersion == 6) && lpVersionInformation->dwEmulatedMinorVersion >= 4)) &&
+			(lpVersionInformation->dwEmulatedBuildNumber >= 29706) &&
+			((lpVersionInformation->OSType == Server) || ((lpVersionInformation->OSType == DomainController))));
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindows10(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5533,6 +5557,31 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025Datacenter(_In_ L
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
+}
+
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+{
+	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
+}
+
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+{
+	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_STANDARD) != 0);
+}
+
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+{
+	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
+}
+
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+{
+	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_DATACENTER) != 0);
+}
+
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+{
+	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsMediaCenter(_In_ LPCOS_VERSION_INFO lpVersionInformation)

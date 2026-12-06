@@ -513,10 +513,8 @@ void CEnumProgramsDlg::OnClickedRefresh()
  */
 void CEnumProgramsDlg::OnBnClickedVersion()
 {
-	// Initialize OS version information structure
 	COSVersion::OS_VERSION_INFO osvi;
 	memset(&osvi, 0, sizeof(osvi));
-	// Allocate buffers for building the version string
 #ifdef _WIN32
 	TCHAR sText[2048]; //NOLINT(modernize-avoid-c-arrays)
 	sText[0] = _T('\0');
@@ -527,13 +525,10 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 	char sBuf[100];
 #endif //#ifdef _WIN32
 
-	// Create OS version detection object and retrieve version information
 	COSVersion os;
 	if (os.GetVersion(&osvi))
 	{
 #ifndef UNDER_CE
-		// === EMULATED OS DETECTION ===
-		// This section detects the OS layer that the application is running under
 		_stprintf(sText, _T("Emulated OS: "));
 
 		switch (osvi.EmulatedPlatform)
@@ -1005,6 +1000,26 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 					else if (os.IsWindowsServer2025Standard(&osvi, FALSE))
 						_tcscat(sText, _T(", (Standard Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 				}
+				else if (os.IsWindowsServer2028(&osvi, FALSE))
+				{
+					if (os.IsNanoServer(&osvi))
+						_tcscat(sText, _T("Windows Server 2028 Nano Server")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsARM64Server(&osvi))
+						_tcscat(sText, _T("Windows Server 2028 ARM64 Server")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028DomainController(&osvi, FALSE))
+						_tcscat(sText, _T("Windows Server 2028 (Domain Controller)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else
+						_tcscat(sText, _T("Windows Server 2028")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+
+					if (os.IsWindowsServer2028Datacenter(&osvi, FALSE))
+						_tcscat(sText, _T(", (Datacenter Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028Enterprise(&osvi, FALSE))
+						_tcscat(sText, _T(", (Enterprise Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028Web(&osvi, FALSE))
+						_tcscat(sText, _T(", (Web Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028Standard(&osvi, FALSE))
+						_tcscat(sText, _T(", (Standard Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+				}
 				break;
 			}
 			default:
@@ -1015,8 +1030,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 		}
 
 #ifndef UNDER_CE
-		// === EMULATED PROCESSOR TYPE ===
-		// Detect the processor architecture the application is compiled for
 		switch (osvi.EmulatedProcessorType)
 		{
 			case COSVersion::X86_PROCESSOR:
@@ -1119,8 +1132,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 			_stprintf(sBuf, _T(" Build:%d"), (int)(osvi.dwEmulatedBuildNumber)); //NOLINT(modernize-avoid-c-style-cast)
 			_tcscat(sText, sBuf); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 		}
-		// === SERVICE PACK INFORMATION ===
-		// Add service pack version if available
 		if (osvi.wEmulatedServicePackMajor)
 		{
 			if (osvi.wEmulatedServicePackMinor)
@@ -1147,9 +1158,8 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 		_tcscat(sText, _T("\n")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 #endif //#ifndef UNDER_CE
 
-		// === UNDERLYING OS DETECTION ===
-		// CE does not really have a concept of an emulated OS so
-		// lets not bother displaying any info on this on CE
+		//CE does not really have a concept of an emulated OS so
+		//lets not bother displaying any info on this on CE
 		if (osvi.UnderlyingPlatform == COSVersion::WindowsCE)
 			_tcscpy(sText, _T("OS: "));
 		else
@@ -1623,6 +1633,26 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 					else if (os.IsWindowsServer2025Standard(&osvi, TRUE))
 						_tcscat(sText, _T(", (Standard Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 				}
+				else if (os.IsWindowsServer2028(&osvi, TRUE))
+				{
+					if (os.IsNanoServer(&osvi))
+						_tcscat(sText, _T("Windows Server 2028 Nano Server")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsARM64Server(&osvi))
+						_tcscat(sText, _T("Windows Server 2028 ARM64 Server")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028DomainController(&osvi, TRUE))
+						_tcscat(sText, _T("Windows Server 2028 (Domain Controller)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else
+						_tcscat(sText, _T("Windows Server 2028")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+
+					if (os.IsWindowsServer2028Datacenter(&osvi, TRUE))
+						_tcscat(sText, _T(", (Datacenter Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028Enterprise(&osvi, TRUE))
+						_tcscat(sText, _T(", (Enterprise Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028Web(&osvi, TRUE))
+						_tcscat(sText, _T(", (Web Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+					else if (os.IsWindowsServer2028Standard(&osvi, TRUE))
+						_tcscat(sText, _T(", (Standard Edition)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
+				}
 				break;
 			}
 			default:
@@ -1634,8 +1664,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 		}
 
 #ifndef UNDER_CE
-		// === UNDERLYING PROCESSOR TYPE ===
-		// Detect the actual processor architecture of the physical hardware
 		switch (osvi.UnderlyingProcessorType)
 		{
 			case COSVersion::X86_PROCESSOR:
@@ -1768,7 +1796,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 			if (osvi.wUnderlyingServicePackMinor)
 				_stprintf(sBuf, _T(" Service Pack:0.%d"), (int)(osvi.wUnderlyingServicePackMinor)); //NOLINT(modernize-avoid-c-style-cast)
 		}
-		// === UAP (UNIVERSAL WINDOWS PLATFORM) INFORMATION ===
 #if defined(COSVERSION_WIN32) || defined(COSVERSION_WIN64)
 		if (osvi.ullUAPInfo)
 		{
@@ -1776,8 +1803,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 			_tcscat(sText, sBuf); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 		}
 #endif //#if defined(COSVERSION_WIN32) || defined(COSVERSION_WIN64)
-		// === DEVICE FAMILY INFORMATION ===
-		// Identify the device family (Desktop, Mobile, Xbox, IoT, etc.)
 		if (osvi.ulDeviceFamily)
 		{
 			_stprintf(sBuf, _T(", Device Family:0x%08X"), osvi.ulDeviceFamily); //NOLINT(clang-diagnostic-format)
@@ -1875,8 +1900,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 				}
 			}
 		}
-		// === DEVICE FORM FACTOR ===
-		// Identify the physical form of the device (Phone, Tablet, Desktop, etc.)
 		if (osvi.ulDeviceForm)
 		{
 			_stprintf(sBuf, _T(", Device Form:0x%08X"), osvi.ulDeviceForm); //NOLINT(clang-diagnostic-format)
@@ -2114,8 +2137,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 				}
 			}
 		}
-		// === PRODUCT TYPE AND EDITION FLAGS ===
-		// Display various Windows edition and configuration flags
 		if (osvi.dwProductType)
 		{
 			_stprintf(sBuf, _T(", ProductType:0x%08X"), osvi.dwProductType); //NOLINT(clang-diagnostic-format)
@@ -2317,8 +2338,6 @@ void CEnumProgramsDlg::OnBnClickedVersion()
 			_tcscat(sText, _T(", (Hyper-V not included)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 		if (osvi.bSemiAnnual)
 			_tcscat(sText, _T(", (Semi-Annual Channel)")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
-		// === BUILD LAB INFORMATION ===
-		// Display detailed build information if available
 		_tcscat(sText, _T("\n")); //NOLINT(clang-analyzer-security.insecureAPI.strcpy)
 		if (_tcslen(osvi.szBuildLab))
 		{
