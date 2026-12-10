@@ -68,7 +68,7 @@ to maintain a single distribution point for the source code.
 #define COSVERSION_SUITE_BACKUP_DOMAIN_CONTROLLER                 0x00000008 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE_TERMINAL                                 0x00000010 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE_DATACENTER                               0x00000020 //NOLINT(modernize-macro-to-enum)
-#define COSVERSION_SUITE_PERSONAL                                 0x00000040 //NOLINT(modernize-macro-to-enum)
+#define COSVERSION_SUITE_HOME                                     0x00000040 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE_WEBEDITION                               0x00000080 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE_EMBEDDED                                 0x00000100 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE_REMOTEADMINMODE_TERMINAL                 0x00000200 //NOLINT(modernize-macro-to-enum)
@@ -370,7 +370,7 @@ public:
 	_Success_(return != FALSE) BOOL IsWindows2000DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsXP(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsXPPersonal(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
+	_Success_(return != FALSE) BOOL IsWindowsXPHome(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsXPProfessional(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsVista(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindows7(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
@@ -492,7 +492,7 @@ public:
 	_Success_(return != FALSE) BOOL IsProfessional(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsEnterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsUltimate(_In_ LPCOS_VERSION_INFO lpVersionInformation);
-	_Success_(return != FALSE) BOOL IsPersonal(_In_ LPCOS_VERSION_INFO lpVersionInformation);
+	_Success_(return != FALSE) BOOL IsHome(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2008(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2008Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);

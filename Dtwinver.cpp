@@ -537,6 +537,7 @@ History: PJN / 24-02-1997 A number of updates including support for NT 3.1,
                           4. Provided a new IsWindowsServer2028Enterprise method.
                           5. Provided a new IsWindowsServer2028Datacenter method.
                           6. Provided a new IsWindowsServer2028DomainController method.
+         PJN / 10-12-2026 1. Renamed "IsWindowsXPPersonal" method to "IsWindowsXPHome".
 
 Copyright (c) 1997 - 2026 by PJ Naughter (Web: www.naughter.com, Email: pjna@naughter.com)
 
@@ -1768,7 +1769,7 @@ void COSVersion::MapWin32SuiteMask(_In_ WORD wSuiteMask, _Inout_ LPOS_VERSION_IN
 	if (wSuiteMask & VER_SUITE_DATACENTER)
 		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
 	if (wSuiteMask & VER_SUITE_PERSONAL)
-		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_PERSONAL;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 	if (wSuiteMask & VER_SUITE_BLADE)
 		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_WEBEDITION;
 	if (wSuiteMask & VER_SUITE_EMBEDDEDNT)
@@ -2858,7 +2859,7 @@ void COSVersion::GetProductSuiteDetailsFromRegistry(_Inout_ LPOS_VERSION_INFO lp
 					else if (_tcsicmp(lpszSuite, _T("Enterprise")) == 0)
 						lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
 					else if (_tcsicmp(lpszSuite, _T("Personal")) == 0)
-						lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_PERSONAL;
+						lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 
 #pragma warning(suppress: 26481)
 					lpszSuite += (lstrlen(lpszSuite) + (size_t)(1)); //NOLINT(modernize-avoid-c-style-cast)
@@ -2991,24 +2992,28 @@ void COSVersion::GetProductInfo(_Inout_ LPOS_VERSION_INFO lpVersionInformation)
 		case PRODUCT_HOME_BASIC_N:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
 			break;
 		}
 		case PRODUCT_HOME_BASIC:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			break;
 		}
 		case PRODUCT_HOME_PREMIUM_N:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
 			break;
 		}
 		case PRODUCT_HOME_PREMIUM:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
 			break;
 		}
@@ -3339,12 +3344,14 @@ void COSVersion::GetProductInfo(_Inout_ LPOS_VERSION_INFO lpVersionInformation)
 		case PRODUCT_HOME_BASIC_E:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
 			break;
 		}
 		case PRODUCT_HOME_PREMIUM_E:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
 			break;
@@ -3477,23 +3484,27 @@ void COSVersion::GetProductInfo(_Inout_ LPOS_VERSION_INFO lpVersionInformation)
 		{
 #if !defined(COSVERSION_CE)
 			lpVersionInformation->UnderlyingProcessorType = ARM_PROCESSOR;
-#endif //#if !defined(COSVERSION_CE) 
+#endif //#if !defined(COSVERSION_CE)
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
 			break;
 		}
 		case PRODUCT_CORE:
 		{
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
 			break;
 		}
 		case PRODUCT_CORE_COUNTRYSPECIFIC:
 		{
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
 			break;
 		}
 		case PRODUCT_CORE_SINGLELANGUAGE:
 		{
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
 			break;
@@ -3501,6 +3512,7 @@ void COSVersion::GetProductInfo(_Inout_ LPOS_VERSION_INFO lpVersionInformation)
 		case PRODUCT_CORE_N:
 		{
 			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
 			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
 			break;
 		}
@@ -5084,7 +5096,7 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindows7(_In_ LPCOS_VERSION_INFO l
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsXP(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
-	return IsWindowsXPPersonal(lpVersionInformation, bCheckUnderlying) || IsWindowsXPProfessional(lpVersionInformation, bCheckUnderlying);
+	return IsWindowsXPHome(lpVersionInformation, bCheckUnderlying) || IsWindowsXPProfessional(lpVersionInformation, bCheckUnderlying);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsRT(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5243,14 +5255,14 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindows2000DomainController(_In_ L
 	return IsWindows2000(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsXPPersonal(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
+_Success_(return != FALSE) BOOL COSVersion::IsWindowsXPHome(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
-	return IsWindowsXPOrWindowsServer2003(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_PERSONAL) != 0);
+	return IsWindowsXPOrWindowsServer2003(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_HOME) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsXPProfessional(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
-	return IsWindowsXPOrWindowsServer2003(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == Workstation) && !IsWindowsXPPersonal(lpVersionInformation, bCheckUnderlying);
+	return IsWindowsXPOrWindowsServer2003(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == Workstation) && !IsWindowsXPHome(lpVersionInformation, bCheckUnderlying);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2003Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5654,9 +5666,9 @@ _Success_(return != FALSE) BOOL COSVersion::IsUltimate(_In_ LPCOS_VERSION_INFO l
 	return ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ULTIMATE) != 0);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsPersonal(_In_ LPCOS_VERSION_INFO lpVersionInformation)
+_Success_(return != FALSE) BOOL COSVersion::IsHome(_In_ LPCOS_VERSION_INFO lpVersionInformation)
 {
-	return ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_PERSONAL) != 0);
+	return ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_HOME) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsNEdition(_In_ LPCOS_VERSION_INFO lpVersionInformation)
