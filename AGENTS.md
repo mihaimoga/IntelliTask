@@ -32,8 +32,8 @@ This document provides essential context, architectural details, build instructi
   - `CpuUsage.h` / `CpuUsage.cpp` (`CCpuUsage`): CPU usage calculation across processor cores.
 
 - **Dialogs & Tools**:
-  - `EnumDevicesDlg.h` / `EnumDevicesDlg.cpp` (`CEnumDevicesDlg`): Local hardware device manager enumeration.
-  - `EnumProgramsDlg.h` / `EnumProgramsDlg.cpp` (`CEnumProgramsDlg`): Installed software enumeration dialog.
+  - `EnumDevicesDlg.h` / `EnumDevicesDlg.cpp` (`CEnumDevicesDlg`): Local hardware device manager enumeration, with a search box and copy/save of the details of the selected device.
+  - `EnumProgramsDlg.h` / `EnumProgramsDlg.cpp` (`CEnumProgramsDlg`): Installed software enumeration dialog (64-bit, 32-bit and current user programs), with sortable columns, a search box and CSV export.
   - `CheckForUpdatesDlg.h` / `CheckForUpdatesDlg.cpp` (`CCheckForUpdatesDlg`): Update check dialog integrating `genUp4win`.
   - `WebBrowserDlg.h` / `WebBrowserDlg.cpp` (`CWebBrowserDlg`): Embedded web browser dialog leveraging Microsoft Edge WebView2 (`EdgeWebBrowser.h/.cpp`).
 
@@ -43,6 +43,7 @@ This document provides essential context, architectural details, build instructi
   - `WndResizer.h` / `WndResizer.cpp` (`CWndResizer`): Layout resizing helper for MFC dialogs.
   - `HLinkCtrl.h` / `HLinkCtrl.cpp` (`CHLinkCtrl`): Hyperlink control helper.
   - `VersionInfo.h` / `VersionInfo.cpp` (`CVersionInfo`): Version resource extraction helper.
+  - `TextTools.h` / `TextTools.cpp`: Text helpers shared by the Installed Programs and Device Manager dialogs (search matching, CSV quoting, clipboard copy, UTF-8 file saving, registry string reading).
   - `Dtwinver.h` / `Dtwinver.cpp`: Windows OS version detection.
   - `sinstance.h` / `sinstance.cpp` (`CInstanceChecker`): Single-instance application detection.
 

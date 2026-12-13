@@ -487,6 +487,7 @@ echo.
     <ClInclude Include="ProcessView.h" />
     <ClInclude Include="sinstance.h" />
     <ClInclude Include="SortListCtrl.h" />
+    <ClInclude Include="TextTools.h" />
     <ClInclude Include="VersionInfo.h" />
     <ClInclude Include="WebBrowserDlg.h" />
     <ClInclude Include="WndResizer.h" />
@@ -593,6 +594,7 @@ makehm /h /a afxhh.h IDW_,HIDW_,0x50000 "%(FullPath)" &gt;&gt; "hlp\HTMLDefines.
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="TextTools.cpp" />
     <ClCompile Include="VersionInfo.cpp" />
     <ClCompile Include="WebBrowserDlg.cpp" />
     <ClCompile Include="WndResizer.cpp" />

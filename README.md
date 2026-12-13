@@ -35,8 +35,8 @@ The _IntelliTask_ menu features the application's most important functions:
 
 - **Properties**: Shows file properties.
 - **Kill process**: Kills selectedd process.
-- **Device Manager**: Shows local computer devices.
-- **Installed Programs**: Shows computer installed programs.
+- **Device Manager**: Shows local computer devices, with a search box and buttons to copy or save the details of the selected device.
+- **Installed Programs**: Shows computer installed programs (64-bit, 32-bit and current user) with their version, publisher, install date and size, sortable columns, a search box and a button to save the list as a CSV file.
 
 ## Roadmap
 
@@ -97,6 +97,8 @@ An idea is a theme and not a single Pull Request. Split the one you like into sm
 **Done when:** the dialog works in the Debug and Release builds of Win32 and x64 and shows what `libcpuid` reports for the computer.
 
 ### 5. More from Installed Programs and Device Manager
+
+**Status: done in version 1.35.** The text below was written before this version, so it describes both dialogs as they were then.
 
 **Why.** Two of the four ribbon commands open dialogs that show little. **Installed Programs** lists only the display name of each entry under `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall`, in alphabetical order (the sort is a bubble sort): no version, publisher, date or size. The key is read without choosing a registry view, so on 64-bit Windows the 64-bit build misses the 32-bit programs and the 32-bit build misses the 64-bit ones, and the programs installed only for the current user (`HKCU`) are not listed at all. **Device Manager** shows a tree of devices with the details of the selected one, but it has no search and no way to export.
 

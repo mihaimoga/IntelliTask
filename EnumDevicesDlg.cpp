@@ -20,6 +20,10 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #include "IntelliTask.h"
 #include "afxdialogex.h"
 #include "EnumDevicesDlg.h"
+#include "TextTools.h"
+
+#include <algorithm>
+#include <map>
 
 // Link required system libraries for device enumeration
 #pragma comment(lib, "Cfgmgr32.lib")  // Configuration Manager API
@@ -61,6 +65,9 @@ void CEnumDevicesDlg::DoDataExchange(CDataExchange* pDX)
 BEGIN_MESSAGE_MAP(CEnumDevicesDlg, CDialogEx)
 	ON_WM_DESTROY()
 	ON_NOTIFY(TVN_SELCHANGED, IDC_DEVICES, &CEnumDevicesDlg::OnSelchangedDevices)
+	ON_EN_CHANGE(IDC_DEVICES_SEARCH, &CEnumDevicesDlg::OnChangeSearch)
+	ON_BN_CLICKED(IDC_DEVICES_COPY, &CEnumDevicesDlg::OnClickedCopy)
+	ON_BN_CLICKED(IDC_DEVICES_SAVE, &CEnumDevicesDlg::OnClickedSave)
 END_MESSAGE_MAP()
 
 /**
@@ -83,6 +90,8 @@ BOOL CEnumDevicesDlg::OnInitDialog()
 
 	// Enumerate all devices and populate the tree view
 	EnumDevices();
+	// Nothing is selected yet, so there are no details to copy or save
+	showDeviceDetails(nullptr);
 
 	// Set up window resizing behavior for controls
 	VERIFY(m_pWindowResizer.Hook(this));
@@ -90,12 +99,15 @@ BOOL CEnumDevicesDlg::OnInitDialog()
 	VERIFY(m_pWindowResizer.SetAnchor(IDC_DEVICES, ANCHOR_LEFT | ANCHOR_TOP | ANCHOR_BOTTOM));
 	// Details list resizes both horizontally and vertically
 	VERIFY(m_pWindowResizer.SetAnchor(IDC_DETAILS, ANCHOR_LEFT | ANCHOR_RIGHT | ANCHOR_TOP | ANCHOR_BOTTOM));
+	// Copy and Save buttons stay at bottom left
+	VERIFY(m_pWindowResizer.SetAnchor(IDC_DEVICES_COPY, ANCHOR_LEFT | ANCHOR_BOTTOM));
+	VERIFY(m_pWindowResizer.SetAnchor(IDC_DEVICES_SAVE, ANCHOR_LEFT | ANCHOR_BOTTOM));
 	// Cancel button stays at bottom right
 	VERIFY(m_pWindowResizer.SetAnchor(IDCANCEL, ANCHOR_RIGHT | ANCHOR_BOTTOM));
 
 	// Restore previous window size if available
-	const int nWidth = theApp.GetInt(_T("Width"), -1);
-	const int nHeight = theApp.GetInt(_T("Height"), -1);
+	const int nWidth = theApp.GetInt(_T("DevicesWidth"), -1);
+	const int nHeight = theApp.GetInt(_T("DevicesHeight"), -1);
 	if ((-1 != nWidth) && (-1 != nHeight))
 	{
 		CRect pWndRect(0, 0, nWidth, nHeight);
@@ -125,8 +137,23 @@ void CEnumDevicesDlg::OnDestroy()
 	GetWindowRect(&pWndRect);
 	const int nWidth = pWndRect.right - pWndRect.left;
 	const int nHeight = pWndRect.bottom - pWndRect.top;
-	theApp.WriteInt(_T("Width"), nWidth);
-	theApp.WriteInt(_T("Height"), nHeight);
+	theApp.WriteInt(_T("DevicesWidth"), nWidth);
+	theApp.WriteInt(_T("DevicesHeight"), nHeight);
+}
+
+/**
+ * @brief Keep the Enter key of the search box from pressing the Close button
+ * @param pMsg The message to translate
+ * @return TRUE when the message was handled
+ */
+BOOL CEnumDevicesDlg::PreTranslateMessage(MSG* pMsg)
+{
+	if (pMsg->message == WM_KEYDOWN && pMsg->wParam == VK_RETURN && ::GetDlgCtrlID(pMsg->hwnd) == IDC_DEVICES_SEARCH)
+	{
+		m_ctrlDevices.SetFocus();
+		return TRUE;
+	}
+	return CDialogEx::PreTranslateMessage(pMsg);
 }
 
 /**
@@ -674,6 +701,8 @@ DEVICE_LIST* AllocNewDeviceNode(HWND hDlg)
  * @param szName Device name
  * @param szInstallID Device installation ID
  * @param szPath Device path
+ * @param szClass Device class name
+ * @param nImage Index of the device class image
  * @param wIndex Device index
  * @param wOrder Device order
  * @param hDlg Handle to the parent dialog for error messages
@@ -683,6 +712,8 @@ char AddNewDeviceNode(const GUID guid,
 	const TCHAR* szName,
 	const TCHAR* szInstallID,
 	const TCHAR* szPath,
+	const TCHAR* szClass,
+	const int nImage,
 	const DWORD wIndex,
 	const DWORD wOrder,
 	HWND hDlg)
@@ -692,9 +723,11 @@ char AddNewDeviceNode(const GUID guid,
 	if (!pAdd)
 		return 0;
 	memcpy(&pAdd->guid, &guid, sizeof(GUID));
-	_tcscpy(pAdd->szInstallID, szInstallID);
-	_tcscpy(pAdd->szName, szName);
-	_tcscpy(pAdd->szPath, szPath);
+	_tcsncpy_s(pAdd->szInstallID, szInstallID, _TRUNCATE);
+	_tcsncpy_s(pAdd->szName, szName, _TRUNCATE);
+	_tcsncpy_s(pAdd->szPath, szPath, _TRUNCATE);
+	_tcsncpy_s(pAdd->szClass, szClass, _TRUNCATE);
+	pAdd->nImage = nImage;
 	pAdd->wIndex = wIndex;
 	pAdd->wOrder = wOrder;
 	pAdd->pNext = _pHead->pNext;
@@ -920,7 +953,7 @@ void TreeViewGetSelectText(HWND hTree, NMHDR* pnmh, TVITEM* pItem)
 };
 
 /**
- * @brief Enumerate all WDM (Windows Driver Model) drivers and populate the device tree
+ * @brief Enumerate all WDM (Windows Driver Model) drivers and collect them in the device list
  * @param nIdTree Control ID of the TreeView
  * @param nIdBmp Bitmap resource ID for the root icon
  * @param hDlg Handle to the parent dialog
@@ -976,12 +1009,9 @@ char EnumWDMDriver(const UINT nIdTree, const UINT nIdBmp, HWND hDlg)
 				&spDevInfoData.ClassGuid,
 				&wImageIdx))
 			{
-				TVINSERTSTRUCT         tvStruct = { 0 };
-				HWND                   hTree = GetDlgItem(hDlg, nIdTree);
-				TCHAR                  szName[64] = { 0 };
+				TCHAR                  szName[MAX_PATH] = { 0 };
 				TCHAR                  szID[LINE_LEN] = { 0 };
 				TCHAR                  szPath[MAX_PATH] = { 0 };
-				HTREEITEM              hItem;
 				DWORD                  dwRequireSize;
 				DWORD                  wOrder;
 				//
@@ -999,20 +1029,6 @@ char EnumWDMDriver(const UINT nIdTree, const UINT nIdBmp, HWND hDlg)
 					wIndex++;
 					continue;
 				};
-				hItem = TreeViewFindChild(hTree, hTreeChild, szBuf);
-				if (!hItem)
-				{
-					tvStruct.hParent = hTreeChild;
-					tvStruct.hInsertAfter = TVI_LAST;
-					tvStruct.item.mask = TVIF_IMAGE | TVIF_TEXT | TVIF_SELECTEDIMAGE;
-					tvStruct.item.mask |= TVIF_PARAM;
-					tvStruct.item.lParam = 1;
-					tvStruct.item.pszText = szBuf;
-					tvStruct.item.iImage = wImageIdx;
-					tvStruct.item.iSelectedImage = wImageIdx;
-					hItem = (HTREEITEM)SendMessage(hTree, TVM_INSERTITEM, 0, (LPARAM)&tvStruct);
-					wOrder = 0;
-				};
 				GetDeviceInstanceID(hDevInfo, &spDevInfoData, szID, hDlg);
 				// GetDeviceInterfaceInfo(hDevInfo, spDevInfoData, szPath, hDlg);
 
@@ -1021,22 +1037,20 @@ char EnumWDMDriver(const UINT nIdTree, const UINT nIdBmp, HWND hDlg)
 					SPDRP_FRIENDLYNAME,
 					0L,
 					(PBYTE)szName,
-					63,
+					sizeof(szName),
 					0))
 				{
-					DisplayDriverDetailInfo(hItem, nIdTree, szName, wImageIdx, wImageIdx, hDlg);
-					AddNewDeviceNode(spDevInfoData.ClassGuid, szName, szID, szPath, wIndex, wOrder, hDlg);
+					AddNewDeviceNode(spDevInfoData.ClassGuid, szName, szID, szPath, szBuf, wImageIdx, wIndex, wOrder, hDlg);
 				}
 				else if (SetupDiGetDeviceRegistryProperty(hDevInfo,
 					&spDevInfoData,
 					SPDRP_DEVICEDESC,
 					0L,
 					(PBYTE)szName,
-					63,
+					sizeof(szName),
 					0))
 				{
-					DisplayDriverDetailInfo(hItem, nIdTree, szName, wImageIdx, wImageIdx, hDlg);
-					AddNewDeviceNode(spDevInfoData.ClassGuid, szName, szID, szPath, wIndex, wOrder, hDlg);
+					AddNewDeviceNode(spDevInfoData.ClassGuid, szName, szID, szPath, szBuf, wImageIdx, wIndex, wOrder, hDlg);
 				};
 			};
 		}
@@ -1044,9 +1058,6 @@ char EnumWDMDriver(const UINT nIdTree, const UINT nIdBmp, HWND hDlg)
 			break;
 		wIndex++;
 	};
-	SendMessage(GetDlgItem(hDlg, nIdTree), TVM_EXPAND, TVE_EXPAND, (LPARAM)hTreeChild);
-	SendMessage(GetDlgItem(hDlg, nIdTree), TVM_SORTCHILDREN, 0, (LPARAM)hTreeChild);
-	TreeView_SetItemState(GetDlgItem(hDlg, nIdTree), hTreeChild, TVIS_SELECTED, TVIS_SELECTED);
 	SetupDiDestroyDeviceInfoList(hDevInfo);
 	return 1;
 };
@@ -1309,70 +1320,112 @@ void FindSpecResource(const DEVINST DevInst, const DWORD dwResType,
 };
 
 /**
+ * @brief Get the Windows directory
+ * @return Path of the Windows directory without a trailing backslash
+ */
+static CString getWindowsDirectory()
+{
+	TCHAR szDirectory[MAX_PATH] = { 0 };
+	//
+	if (GetWindowsDirectory(szDirectory, MAX_PATH) == 0)
+		return CString();
+	return szDirectory;
+}
+
+/**
+ * @brief Read a string property of a device
+ * @param hDevInfo Device information set handle
+ * @param pData Pointer to the device information data
+ * @param dwProperty The SPDRP_xxx property to read
+ * @return The value (a multi-string value is joined with "; "), or an empty string when it is not available
+ */
+static CString readDeviceProperty(HDEVINFO hDevInfo, SP_DEVINFO_DATA* pData, const DWORD dwProperty)
+{
+	CString strValue;
+	DWORD   dwType = 0;
+	DWORD   dwSize = 0;
+	//
+	SetupDiGetDeviceRegistryProperty(hDevInfo, pData, dwProperty, &dwType, nullptr, 0, &dwSize);
+	if (dwSize == 0)
+		return strValue;
+	// The padding keeps the text terminated even when the registry data is not
+	std::vector<TCHAR> buffer(dwSize / sizeof(TCHAR) + 2, _T('\0'));
+	if (!SetupDiGetDeviceRegistryProperty(hDevInfo, pData, dwProperty, &dwType,
+		reinterpret_cast<PBYTE>(buffer.data()), dwSize, nullptr))
+		return strValue;
+	if (dwType != REG_SZ && dwType != REG_MULTI_SZ)
+		return strValue;
+	for (const TCHAR* pValue = buffer.data(); *pValue != _T('\0'); pValue += _tcslen(pValue) + 1)
+	{
+		if (!strValue.IsEmpty())
+			strValue += _T("; ");
+		strValue += pValue;
+	}
+	return strValue;
+}
+
+/**
+ * @brief Show a value in the second column of the details list
+ * @param hList Handle to the details ListView
+ * @param iRow Row of the detail
+ * @param strValue Text to show, nothing is shown when it is empty
+ */
+static void setDetailValue(HWND hList, const int iRow, const CString& strValue)
+{
+	if (!strValue.IsEmpty())
+		ListViewInsertItemText(hList, iRow, 1, strValue);
+}
+
+/**
  * @brief Get and display comprehensive device information
- * @param guid Device class GUID
- * @param wOrder Device order index
+ * @param pList Pointer to the device list node
  * @param nIDList1 Control ID of the ListView to display results
  * @param hDlg Handle to the parent dialog
  */
-void GetOtherInfo(GUID guid, const DWORD wOrder, const UINT nIDList1, HWND hDlg)
+void GetOtherInfo(const DEVICE_LIST* pList, const UINT nIDList1, HWND hDlg)
 {
-	HDEVINFO         hDevInfo = 0L;
+	HDEVINFO         hDevInfo = SetupDiCreateDeviceInfoList(nullptr, hDlg);
 	SP_DEVINFO_DATA  spDevInfoData = { 0 };
+	HWND             hList = GetDlgItem(hDlg, nIDList1);
 
-	hDevInfo = SetupDiGetClassDevs(&guid, 0L, hDlg, DIGCF_PRESENT);
-	if (hDevInfo == (void*)-1)
+	if (hDevInfo == INVALID_HANDLE_VALUE)
 	{
-		ShowErrorMsg(hDlg, GetLastError(), _T("SetupDiGetClassDevs"));
+		ShowErrorMsg(hDlg, GetLastError(), _T("SetupDiCreateDeviceInfoList"));
 		return;
 	};
 
-	RtlZeroMemory(&spDevInfoData, sizeof(spDevInfoData));
 	spDevInfoData.cbSize = sizeof(SP_DEVINFO_DATA);
-	if (SetupDiEnumDeviceInfo(hDevInfo,
-		wOrder,
-		&spDevInfoData))
+	// A device that was removed in the meantime is shown without these details
+	if (SetupDiOpenDeviceInfo(hDevInfo, pList->szInstallID, hDlg, 0, &spDevInfoData))
 	{
-		SP_DRVINFO_DATA        spDrvInfoData = { 0 };
-		SP_DRVINFO_DETAIL_DATA spDrvInfoDetail[2] = { 0 };
-		TCHAR                  HardwareID[256] = { 0 };
-		HWND                   hList = GetDlgItem(hDlg, nIDList1);
-		DWORD                  dwRequireSize;
+		HKEY    hDriverKey = SetupDiOpenDevRegKey(hDevInfo, &spDevInfoData, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_READ);
+		CString strValue;
 
-		RtlZeroMemory(&spDrvInfoData, sizeof(spDrvInfoData));
-		// RtlZeroMemory(&spDrvInfoDetail, sizeof(spDrvInfoDetail));
-		spDrvInfoDetail[0].cbSize = sizeof(SP_DRVINFO_DETAIL_DATA);
-		dwRequireSize = 0;
-		if (SetupDiGetDriverInfoDetail(hDevInfo,
-			&spDevInfoData,
-			&spDrvInfoData,
-			&spDrvInfoDetail[0],
-			sizeof(spDrvInfoDetail),
-			&dwRequireSize))
+		setDetailValue(hList, 1, readDeviceProperty(hDevInfo, &spDevInfoData, SPDRP_HARDWAREID));
+		setDetailValue(hList, 3, readDeviceProperty(hDevInfo, &spDevInfoData, SPDRP_MFG));
+		if (hDriverKey != INVALID_HANDLE_VALUE)
 		{
-			SYSTEMTIME sysTime = {0};
-			TCHAR      szTmp[64] = { 0 };
-			_tcscpy(HardwareID, spDrvInfoDetail[0].HardwareID);
-			ListViewInsertItemText(hList, 1, 1, HardwareID);
-			ListViewInsertItemText(hList, 3, 1, spDrvInfoData.MfgName);
-			ListViewInsertItemText(hList, 4, 1, spDrvInfoData.ProviderName);
-			ListViewInsertItemText(hList, 5, 1, spDrvInfoData.Description);
-			FileTimeToSystemTime(&spDrvInfoData.DriverDate, &sysTime);
-			_stprintf(szTmp, _T("%02d/%02d/%04d"), sysTime.wMonth, sysTime.wDay, sysTime.wYear);
-			ListViewInsertItemText(hList, 7, 1, szTmp);
-			ListViewInsertItemText(hList, 6, 1, spDrvInfoDetail[0].SectionName);
-			ListViewInsertItemText(hList, 8, 1, spDrvInfoDetail[0].InfFileName);
-		}
-		else
-			RtlZeroMemory(HardwareID, sizeof(HardwareID));
-	}
-	else
-	{
-		DWORD dwError = GetLastError();
-		if (dwError != ERROR_NO_MORE_ITEMS)
-			ShowErrorMsg(hDlg, dwError, _T("SetupDiEnumDriverInfo"));
-	}
-	SetupDiDestroyDriverInfoList(hDevInfo, &spDevInfoData, SPDIT_COMPATDRIVER);
+			int nMonth = 0, nDay = 0, nYear = 0;
+
+			setDetailValue(hList, 4, readRegistryString(hDriverKey, _T("ProviderName")));
+			setDetailValue(hList, 5, readRegistryString(hDriverKey, _T("DriverDesc")));
+			setDetailValue(hList, 6, readRegistryString(hDriverKey, _T("InfSection")));
+			// The driver date is stored as month-day-year
+			strValue = readRegistryString(hDriverKey, _T("DriverDate"));
+			if (_stscanf_s(strValue, _T("%d-%d-%d"), &nMonth, &nDay, &nYear) == 3)
+				strValue.Format(_T("%02d/%02d/%04d"), nMonth, nDay, nYear);
+			setDetailValue(hList, 7, strValue);
+			// The INF file is stored without its directory
+			strValue = readRegistryString(hDriverKey, _T("InfPath"));
+			if (!strValue.IsEmpty() && strValue.Find(_T('\\')) < 0)
+				strValue = getWindowsDirectory() + _T("\\INF\\") + strValue;
+			setDetailValue(hList, 8, strValue);
+			RegCloseKey(hDriverKey);
+		};
+		strValue = readDeviceProperty(hDevInfo, &spDevInfoData, SPDRP_SERVICE);
+		if (!strValue.IsEmpty())
+			GetDriverName(hList, strValue);
+	};
 	SetupDiDestroyDeviceInfoList(hDevInfo);
 }
 
@@ -1491,18 +1544,17 @@ void ShowDevPropertyInfo(HWND hListView, const TCHAR* szItemName, const TCHAR* s
  */
 void GetDriverName(HWND hListView, const TCHAR* szServiceName)
 {
-	HKEY  hKey = 0L;
-	TCHAR szSubKey[128] = { _T("SYSTEM\\CurrentControlSet\\Services\\\0") };
-	TCHAR szPath[MAX_PATH] = { 0 };
-	DWORD cbData;
-	DWORD dwType;
-	DWORD dwStart;
+	HKEY    hKey = 0L;
+	CString strSubKey{ _T("SYSTEM\\CurrentControlSet\\Services\\") };
+	CString strValue;
+	DWORD   cbData;
+	DWORD   dwStart;
 	//
-	_tcscat(szSubKey, szServiceName);
+	strSubKey += szServiceName;
 	if (RegOpenKeyEx(HKEY_LOCAL_MACHINE,
-		szSubKey,
+		strSubKey,
 		0,
-		KEY_ALL_ACCESS,
+		KEY_READ,
 		&hKey) != ERROR_SUCCESS)
 	{
 		ListViewInsertItemText(hListView, 9, 1, _T("N/A"));
@@ -1511,63 +1563,55 @@ void GetDriverName(HWND hListView, const TCHAR* szServiceName)
 		return;
 	};
 	//
-	cbData = MAX_PATH - 1;
-	dwType = REG_EXPAND_SZ;
-	if (RegQueryValueEx(hKey, _T("ImagePath"), 0L,
-		&dwType,
-		(unsigned char*)szPath,
-		&cbData) != ERROR_SUCCESS)
+	strValue = readRegistryString(hKey, _T("ImagePath"));
+	if (strValue.IsEmpty())
 		ListViewInsertItemText(hListView, 9, 1, _T("N/A"));
 	else
 	{
-		TCHAR szRoot[MAX_PATH] = { 0 };
-		//
-		GetWindowsDirectory(szRoot, MAX_PATH - 1);
-		_tcscat(szRoot, _T("\\"));
-		_tcscat(szRoot, szPath);
-		ListViewInsertItemText(hListView, 9, 1, szRoot);
+		// The path is relative to the Windows directory unless it has a native prefix or a drive
+		if (strValue.Left(4) == _T("\\??\\"))
+			strValue = strValue.Mid(4);
+		else if (strValue.Left(12).CompareNoCase(_T("\\SystemRoot\\")) == 0)
+			strValue = getWindowsDirectory() + strValue.Mid(11);
+		else if (strValue[0] != _T('\\') && strValue[0] != _T('"') && (strValue.GetLength() < 2 || strValue[1] != _T(':')))
+			strValue = getWindowsDirectory() + _T('\\') + strValue;
+		ListViewInsertItemText(hListView, 9, 1, strValue);
 	};
 	//
-	RtlZeroMemory(szPath, MAX_PATH);
-	cbData = MAX_PATH - 1;
-	dwType = REG_SZ;
-	if (RegQueryValueEx(hKey, _T("Group"), 0L,
-		&dwType,
-		(unsigned char*)szPath,
-		&cbData) != ERROR_SUCCESS)
+	strValue = readRegistryString(hKey, _T("Group"));
+	if (strValue.IsEmpty())
 		ListViewInsertItemText(hListView, 12, 1, _T("N/A"));
 	else
-		ListViewInsertItemText(hListView, 12, 1, szPath);
+		ListViewInsertItemText(hListView, 12, 1, strValue);
 	//
 	dwStart = 0;
 	cbData = sizeof(DWORD);
-	dwType = REG_DWORD;
-	if (RegQueryValueEx(hKey, _T("Start"), 0L,
-		&dwType,
-		(unsigned char*)&dwStart,
-		&cbData) != ERROR_SUCCESS)
+	if (RegGetValue(hKey, nullptr, _T("Start"), RRF_RT_REG_DWORD, nullptr, &dwStart, &cbData) != ERROR_SUCCESS)
 		ListViewInsertItemText(hListView, 13, 1, _T("N/A"));
 	else
 	{
 		switch (dwStart)
 		{
 			case SERVICE_BOOT_START:
-				_tcscpy(szPath, _T("BOOT START"));
+				strValue = _T("BOOT START");
 				break;
 			case SERVICE_SYSTEM_START:
-				_tcscpy(szPath, _T("SYSTEM START"));
+				strValue = _T("SYSTEM START");
 				break;
 			case SERVICE_AUTO_START:
-				_tcscpy(szPath, _T("AUTO START"));
+				strValue = _T("AUTO START");
 				break;
 			case SERVICE_DEMAND_START:
-				_tcscpy(szPath, _T("DEMAND START"));
+				strValue = _T("DEMAND START");
 				break;
 			case SERVICE_DISABLED:
-				_tcscpy(szPath, _T("DISABLED"));
+				strValue = _T("DISABLED");
+				break;
+			default:
+				strValue.Format(_T("%lu"), dwStart);
 				break;
 		};
-		ListViewInsertItemText(hListView, 13, 1, szPath);
+		ListViewInsertItemText(hListView, 13, 1, strValue);
 	};
 	RegCloseKey(hKey);
 };
@@ -1929,8 +1973,11 @@ void CEnumDevicesDlg::EnumDevices()
 	// Load device class images
 	InitialImageData();
 
-	// Enumerate all WDM drivers and populate the tree
+	// Enumerate all WDM drivers and collect them in the device list
 	EnumWDMDriver(IDC_DEVICES, IDB_COMPUTER, GetSafeHwnd());
+
+	// Show the collected devices in the tree, grouped by class
+	fillDeviceTree();
 
 	// Re-enable redrawing and update the display
 	m_ctrlDevices.SetRedraw(TRUE);
@@ -1940,28 +1987,144 @@ void CEnumDevicesDlg::EnumDevices()
 }
 
 /**
- * @brief Find a device by name and display its detailed information
- * @param szName Device name to search for
- * @param nIDList1 Control ID of the ListView to display results
- * @param hDlg Handle to the parent dialog
- * @return 1 if device found and displayed, 0 if not found
+ * @brief Fill the device tree with the devices that match the search text, grouped by class
+ *
+ * The selected device stays selected as long as it matches the search text.
  */
-char FindDeviceName(const TCHAR* szName, const UINT nIDList1, HWND hDlg)
+void CEnumDevicesDlg::fillDeviceTree()
 {
-	DEVICE_LIST* pList = _pHead->pNext;
-	//
-	while (pList)
+	// There is nothing to show before the enumeration and after the device list was freed
+	if (!_pHead)
+		return;
+	HTREEITEM hRoot = m_ctrlDevices.GetRootItem();
+	if (!hRoot)
+		return;
+
+	CString strSearch;
+	GetDlgItemText(IDC_DEVICES_SEARCH, strSearch);
+	DEVICE_LIST* pPrevious = getSelectedDevice();
+
+	// The list is built backwards, so reverse it to get the order of the enumeration
+	std::vector<DEVICE_LIST*> arrDevices;
+	for (DEVICE_LIST* pDevice = _pHead->pNext; pDevice; pDevice = pDevice->pNext)
+		arrDevices.push_back(pDevice);
+	std::reverse(arrDevices.begin(), arrDevices.end());
+
+	m_bFillingTree = TRUE;
+	m_ctrlDevices.SetRedraw(FALSE);
+	// Remove the classes and the devices, but keep the root
+	HTREEITEM hChild = m_ctrlDevices.GetChildItem(hRoot);
+	while (hChild)
 	{
-		if (!_tcscmp(pList->szName, szName))
-		{
-			GetOtherInfo(pList->guid, pList->wOrder, nIDList1, hDlg);
-			GetDeviceDetailInfo(pList, hDlg);
-			return 1;
-		};
-		pList = pList->pNext;
+		HTREEITEM hNext = m_ctrlDevices.GetNextSiblingItem(hChild);
+		m_ctrlDevices.DeleteItem(hChild);
+		hChild = hNext;
+	}
+
+	std::map<CString, HTREEITEM> mapClasses;
+	HTREEITEM hSelected = nullptr;
+	for (DEVICE_LIST* pDevice : arrDevices)
+	{
+		CString strText;
+		strText.Format(_T("%s %s %s"), pDevice->szName, pDevice->szClass, pDevice->szInstallID);
+		if (!matchesSearch(strText, strSearch))
+			continue;
+
+		HTREEITEM& hClass = mapClasses[CString(pDevice->szClass)];
+		if (!hClass)
+			hClass = m_ctrlDevices.InsertItem(TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM, pDevice->szClass,
+				pDevice->nImage, pDevice->nImage, 0, 0, 0, hRoot, TVI_LAST);
+		if (!hClass)
+			continue;
+		HTREEITEM hDevice = m_ctrlDevices.InsertItem(TVIF_TEXT | TVIF_IMAGE | TVIF_SELECTEDIMAGE | TVIF_PARAM, pDevice->szName,
+			pDevice->nImage, pDevice->nImage, 0, 0, reinterpret_cast<LPARAM>(pDevice), hClass, TVI_LAST);
+		if (pDevice == pPrevious)
+			hSelected = hDevice;
+	}
+
+	m_ctrlDevices.Expand(hRoot, TVE_EXPAND);
+	m_ctrlDevices.SortChildren(hRoot);
+	// While searching, all the classes are opened so that the matches are in sight
+	if (!strSearch.IsEmpty())
+	{
+		for (const auto& pairClass : mapClasses)
+			m_ctrlDevices.Expand(pairClass.second, TVE_EXPAND);
+	}
+	m_ctrlDevices.SelectItem(hSelected ? hSelected : hRoot);
+	if (hSelected)
+		m_ctrlDevices.EnsureVisible(hSelected);
+	m_ctrlDevices.SetRedraw(TRUE);
+	m_ctrlDevices.Invalidate();
+	m_bFillingTree = FALSE;
+
+	// The details only change when the selected device is not in the tree anymore
+	DEVICE_LIST* pCurrent = getSelectedDevice();
+	if (pCurrent != pPrevious)
+		showDeviceDetails(pCurrent);
+}
+
+/**
+ * @brief Show the details of a device and enable the buttons that copy and save them
+ * @param pDevice The device, or nullptr to clear the details
+ */
+void CEnumDevicesDlg::showDeviceDetails(DEVICE_LIST* pDevice)
+{
+	// GetOtherInfo, GetDeviceDetailInfo and GetDriverName fill the values by the position of these rows
+	static const TCHAR* const arrLabels[] =
+	{
+		_T("GUID"), _T("Hardware ID"), _T("Install ID"), _T("Manufacturer"), _T("Provider"),
+		_T("Driver Description"), _T("Section Name"), _T("INF Date"), _T("INF Path"),
+		_T("Image Path"), _T("Index"), _T("Device Path"), _T("Group"), _T("Start")
 	};
-	return 0;
-};
+
+	m_ctrlDetails.SetRedraw(FALSE);
+	ListViewRemoveAllItems(m_ctrlDetails.GetSafeHwnd());
+	if (pDevice)
+	{
+		int nRow = 0;
+		for (const TCHAR* szLabel : arrLabels)
+		{
+			ListViewInsertItemText(m_ctrlDetails.GetSafeHwnd(), nRow, 0, szLabel);
+			++nRow;
+		}
+		GetOtherInfo(pDevice, IDC_DETAILS, GetSafeHwnd());
+		GetDeviceDetailInfo(pDevice, GetSafeHwnd());
+	}
+	m_ctrlDetails.SetRedraw(TRUE);
+	m_ctrlDetails.Invalidate();
+	GetDlgItem(IDC_DEVICES_COPY)->EnableWindow(pDevice != nullptr);
+	GetDlgItem(IDC_DEVICES_SAVE)->EnableWindow(pDevice != nullptr);
+}
+
+/**
+ * @brief Get the device that is selected in the tree
+ * @return The selected device, or nullptr when the root or a class is selected
+ */
+DEVICE_LIST* CEnumDevicesDlg::getSelectedDevice()
+{
+	HTREEITEM hItem = m_ctrlDevices.GetSelectedItem();
+	if (!hItem)
+		return nullptr;
+	return reinterpret_cast<DEVICE_LIST*>(m_ctrlDevices.GetItemData(hItem));
+}
+
+/**
+ * @brief Get the shown details of a device as text
+ * @param pDevice The selected device, whose details are shown in the list
+ * @return The name and the class of the device, then a line for each detail that has a value
+ */
+CString CEnumDevicesDlg::getDeviceText(const DEVICE_LIST* pDevice)
+{
+	CString strText;
+	strText.Format(_T("Device: %s\r\nClass: %s\r\n\r\n"), pDevice->szName, pDevice->szClass);
+	for (int nRow = 0; nRow < m_ctrlDetails.GetItemCount(); ++nRow)
+	{
+		const CString strValue = m_ctrlDetails.GetItemText(nRow, 1);
+		if (!strValue.IsEmpty())
+			strText += m_ctrlDetails.GetItemText(nRow, 0) + _T(": ") + strValue + _T("\r\n");
+	}
+	return strText;
+}
 
 /**
  * @brief Handle TreeView selection change event to display device details
@@ -1970,36 +2133,46 @@ char FindDeviceName(const TCHAR* szName, const UINT nIDList1, HWND hDlg)
  */
 void CEnumDevicesDlg::OnSelchangedDevices(NMHDR* pNMHDR, LRESULT* pResult)
 {
-	// LPNMTREEVIEW pNMTreeView = reinterpret_cast<LPNMTREEVIEW>(pNMHDR);
-	TVITEM tvItem = { 0 };
-	TreeViewGetSelectText(GetDlgItem(IDC_DEVICES)->GetSafeHwnd(), pNMHDR, &tvItem);
-	if (tvItem.pszText)
-	{
-		TCHAR szData[LINE_LEN] = { 0 };
-		_tcscpy(szData, tvItem.pszText/*, _tcslen(tvItem.pszText)*/);
-		ListViewRemoveAllItems(GetDlgItem(IDC_DETAILS)->GetSafeHwnd());
-		// ListViewRemoveAllItems(GetDlgItem(GetSafeHwnd(), IDC_LIST2));
-		// ListViewInsertColumnText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 0, 0, _T("Field"), 0, GetSafeHwnd());
-		// ListViewInsertColumnText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 1, 0, _T("Descritption"), 0, GetSafeHwnd());
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 0, 0, _T("GUID"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 1, 0, _T("Hardware ID"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 2, 0, _T("Install ID"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 3, 0, _T("Manufacturer"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 4, 0, _T("Provider"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 5, 0, _T("Driver Description"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 6, 0, _T("Section Name"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 7, 0, _T("INF Date"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 8, 0, _T("INF Path"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 9, 0, _T("Image Path"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 10, 0, _T("Index"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 11, 0, _T("Device Path"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 12, 0, _T("Group"));
-		ListViewInsertItemText(GetDlgItem(IDC_DETAILS)->GetSafeHwnd(), 13, 0, _T("Start"));
-		// SetCharSet(IDC_LIST1, IDC_LIST2);
-		if (!FindDeviceName(szData, IDC_DETAILS, GetSafeHwnd()))
-		{
-			ListViewRemoveAllItems(GetDlgItem(IDC_DETAILS)->GetSafeHwnd());
-		};
-	};
+	LPNMTREEVIEW pNMTreeView = reinterpret_cast<LPNMTREEVIEW>(pNMHDR);
 	*pResult = 0;
+	// fillDeviceTree takes care of the details itself, and after the device list was freed there are none
+	if (m_bFillingTree || !_pHead)
+		return;
+	// The root and the classes have no device attached, which clears the details
+	showDeviceDetails(reinterpret_cast<DEVICE_LIST*>(pNMTreeView->itemNew.lParam));
+}
+
+/**
+ * @brief Show only the devices that match the text of the search box
+ */
+void CEnumDevicesDlg::OnChangeSearch()
+{
+	fillDeviceTree();
+}
+
+/**
+ * @brief Copy the details of the selected device to the clipboard
+ */
+void CEnumDevicesDlg::OnClickedCopy()
+{
+	DEVICE_LIST* pDevice = getSelectedDevice();
+	if (!pDevice)
+		return;
+	copyTextToClipboard(GetSafeHwnd(), getDeviceText(pDevice));
+}
+
+/**
+ * @brief Save the details of the selected device to a text file
+ */
+void CEnumDevicesDlg::OnClickedSave()
+{
+	DEVICE_LIST* pDevice = getSelectedDevice();
+	if (!pDevice)
+		return;
+	CFileDialog pFileDialog(FALSE, _T("txt"), _T("DeviceDetails.txt"),
+		OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST,
+		_T("Text files (*.txt)|*.txt|All files (*.*)|*.*||"), this);
+	if (pFileDialog.DoModal() != IDOK)
+		return;
+	saveTextFile(pFileDialog.GetPathName(), getDeviceText(pDevice));
 }

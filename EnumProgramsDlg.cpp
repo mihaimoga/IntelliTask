@@ -20,12 +20,19 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #include "IntelliTask.h"
 #include "afxdialogex.h"
 #include "EnumProgramsDlg.h"
+#include "TextTools.h"
 
 #include <afxcoll.h>
+#include <algorithm>
+#include <shlwapi.h>
+
+#pragma comment(lib,"shlwapi.lib")
 
 #define	IS_KEY		_T("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall")
 #define	IS_KEY_LEN	256
 #define IS_DISPLAY	_T("DisplayName")
+
+#define	IS_KEY_WOW	_T("Software\\Wow6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall")
 
 #include "Dtwinver.h"
 
@@ -297,6 +304,93 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #pragma warning(disable: 26477)  // Use 'nullptr' rather than 0 or NULL
 
 /**
+ * @brief Check that a text is not empty and has only digits
+ */
+static BOOL isNumber(const CString& strValue)
+{
+	if (strValue.IsEmpty())
+		return FALSE;
+
+	for (int nIndex = 0; nIndex < strValue.GetLength(); ++nIndex)
+	{
+		if (strValue[nIndex] < _T('0') || strValue[nIndex] > _T('9'))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/**
+ * @brief Build a yyyymmdd date
+ * @return The date, or 0 when the year, month or day is out of range
+ */
+static DWORD makeDate(int nYear, int nMonth, int nDay)
+{
+	if (nYear < 1980 || nYear > 2999 || nMonth < 1 || nMonth > 12 || nDay < 1 || nDay > 31)
+		return 0;
+
+	return static_cast<DWORD>(nYear * 10000 + nMonth * 100 + nDay);
+}
+
+/**
+ * @brief Understand the text of an install date
+ * @return The date as yyyymmdd, or 0 when the text is not a date with the year first
+ */
+static DWORD parseInstallDate(const CString& strValue)
+{
+	// yyyymmdd
+	if (strValue.GetLength() == 8 && isNumber(strValue))
+		return makeDate(_ttoi(strValue.Left(4)), _ttoi(strValue.Mid(4, 2)), _ttoi(strValue.Mid(6, 2)));
+
+	// yyyy-mm-dd, also with / or . as separator
+	if (strValue.FindOneOf(_T("-/.")) == 4 && isNumber(strValue.Left(4)))
+	{
+		const CString strRest = strValue.Mid(5);
+		const int nSeparator = strRest.FindOneOf(_T("-/."));
+		if (nSeparator > 0)
+			return makeDate(_ttoi(strValue.Left(4)), _ttoi(strRest.Left(nSeparator)), _ttoi(strRest.Mid(nSeparator + 1)));
+	}
+	return 0;
+}
+
+/**
+ * @brief Read the install date of a program, stored as a number or as a text
+ * @param hKey Open registry key of the program
+ * @return The date as yyyymmdd, or 0 when it is missing or not understood
+ */
+static DWORD readInstallDate(HKEY hKey)
+{
+	DWORD dwValue{ 0 };
+	DWORD dwSize{ sizeof(dwValue) };
+	if (::RegGetValue(hKey, nullptr, _T("InstallDate"), RRF_RT_REG_DWORD, nullptr, &dwValue, &dwSize) == ERROR_SUCCESS)
+		return makeDate(static_cast<int>(dwValue / 10000), static_cast<int>(dwValue / 100 % 100), static_cast<int>(dwValue % 100));
+
+	return parseInstallDate(readRegistryString(hKey, _T("InstallDate")));
+}
+
+/**
+ * @brief Check whether this process runs on a 64-bit Windows
+ */
+static BOOL is64BitWindows()
+{
+#ifdef _WIN64
+	return TRUE;
+#else
+	BOOL bWow64{ FALSE };
+	return ::IsWow64Process(::GetCurrentProcess(), &bWow64) && bWow64;
+#endif
+}
+
+/**
+ * @brief Compare two values for sorting
+ * @return -1, 0 or 1
+ */
+template <typename T>
+static int compareValues(const T& first, const T& second)
+{
+	return (first > second) - (first < second);
+}
+
+/**
  * @brief Implementation of the Enumerate Programs dialog
  */
 
@@ -331,6 +425,9 @@ BEGIN_MESSAGE_MAP(CEnumProgramsDlg, CDialogEx)
 	ON_WM_DESTROY()
 	ON_BN_CLICKED(IDC_OS_VERSION, &CEnumProgramsDlg::OnBnClickedVersion)
 	ON_BN_CLICKED(IDC_REFRESH, &CEnumProgramsDlg::OnClickedRefresh)
+	ON_BN_CLICKED(IDC_PROGRAMS_EXPORT, &CEnumProgramsDlg::OnClickedExport)
+	ON_EN_CHANGE(IDC_PROGRAMS_SEARCH, &CEnumProgramsDlg::OnChangeSearch)
+	ON_NOTIFY(LVN_COLUMNCLICK, IDC_PROGRAMS, &CEnumProgramsDlg::OnColumnclickPrograms)
 END_MESSAGE_MAP()
 
 // CEnumProgramsDlg message handlers
@@ -343,6 +440,16 @@ BOOL CEnumProgramsDlg::OnInitDialog()
 {
 	CDialogEx::OnInitDialog();
 
+	// Show the programs as a table with full row selection
+	m_ctrlPrograms.SetExtendedStyle(m_ctrlPrograms.GetExtendedStyle() | LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP | LVS_EX_DOUBLEBUFFER);
+	m_ctrlPrograms.InsertColumn(COLUMN_NAME, _T("Name"), LVCFMT_LEFT, 200);
+	m_ctrlPrograms.InsertColumn(COLUMN_VERSION, _T("Version"), LVCFMT_LEFT, 80);
+	m_ctrlPrograms.InsertColumn(COLUMN_PUBLISHER, _T("Publisher"), LVCFMT_LEFT, 130);
+	m_ctrlPrograms.InsertColumn(COLUMN_DATE, _T("Install Date"), LVCFMT_LEFT, 80);
+	m_ctrlPrograms.InsertColumn(COLUMN_SIZE, _T("Size"), LVCFMT_RIGHT, 70);
+	m_ctrlPrograms.InsertColumn(COLUMN_SOURCE, _T("Source"), LVCFMT_LEFT, 90);
+	updateSortArrow();
+
 	// Populate the list of installed programs
 	OnClickedRefresh();
 
@@ -353,11 +460,13 @@ BOOL CEnumProgramsDlg::OnInitDialog()
 	// Buttons stay anchored at the bottom
 	VERIFY(m_pWindowResizer.SetAnchor(IDC_OS_VERSION, ANCHOR_LEFT | ANCHOR_BOTTOM));
 	VERIFY(m_pWindowResizer.SetAnchor(IDC_REFRESH, ANCHOR_LEFT | ANCHOR_BOTTOM));
+	VERIFY(m_pWindowResizer.SetAnchor(IDC_PROGRAMS_EXPORT, ANCHOR_LEFT | ANCHOR_BOTTOM));
+	VERIFY(m_pWindowResizer.SetAnchor(IDC_PROGRAMS_COUNT, ANCHOR_LEFT | ANCHOR_RIGHT | ANCHOR_TOP));
 	VERIFY(m_pWindowResizer.SetAnchor(IDCANCEL, ANCHOR_RIGHT | ANCHOR_BOTTOM));
 
 	// Restore previous window size if available
-	const int nWidth = theApp.GetInt(_T("Width"), -1);
-	const int nHeight = theApp.GetInt(_T("Height"), -1);
+	const int nWidth = theApp.GetInt(_T("ProgramsWidth"), -1);
+	const int nHeight = theApp.GetInt(_T("ProgramsHeight"), -1);
 	if ((-1 != nWidth) && (-1 != nHeight))
 	{
 		CRect pWndRect(0, 0, nWidth, nHeight);
@@ -365,6 +474,7 @@ BOOL CEnumProgramsDlg::OnInitDialog()
 		CenterWindow();
 		UpdateWindow();
 	}
+	setColumnWidths();
 
 	return TRUE;  // return TRUE unless you set the focus to a control
 	// EXCEPTION: OCX Property Pages should return FALSE
@@ -382,126 +492,321 @@ void CEnumProgramsDlg::OnDestroy()
 	GetWindowRect(&pWndRect);
 	const int nWidth = pWndRect.right - pWndRect.left;
 	const int nHeight = pWndRect.bottom - pWndRect.top;
-	theApp.WriteInt(_T("Width"), nWidth);
-	theApp.WriteInt(_T("Height"), nHeight);
+	theApp.WriteInt(_T("ProgramsWidth"), nWidth);
+	theApp.WriteInt(_T("ProgramsHeight"), nHeight);
 }
 
 /**
- * @brief Sort the string array using bubble sort algorithm
- *
- * Repeatedly compares and swaps adjacent elements until the array is sorted.
+ * @brief Keep the Enter key of the search box from pressing the Close button
+ * @param pMsg The message to translate
+ * @return TRUE when the message was handled
  */
-void CSortStringArray::Sort()
+BOOL CEnumProgramsDlg::PreTranslateMessage(MSG* pMsg)
 {
-	BOOL bNotDone = TRUE;
-
-	// Continue sorting until no more swaps are needed
-	while (bNotDone)
+	if (pMsg->message == WM_KEYDOWN && pMsg->wParam == VK_RETURN && ::GetDlgCtrlID(pMsg->hwnd) == IDC_PROGRAMS_SEARCH)
 	{
-		bNotDone = FALSE;
-		// Compare each adjacent pair of elements
-		for (int pos = 0; pos < GetUpperBound(); pos++)
-			bNotDone |= CompareAndSwap(pos);
-	}
-}
-
-/**
- * @brief Compare and swap two adjacent elements if they are out of order
- * @param pos Index of the first element to compare
- * @return TRUE if elements were swapped, FALSE otherwise
- */
-BOOL CSortStringArray::CompareAndSwap(int pos)
-{
-	CString temp;
-	int posFirst = pos;
-	int posNext = pos + 1;
-
-	if (GetAt(posFirst).CompareNoCase(GetAt(posNext)) > 0)
-	{
-		temp = GetAt(posFirst);
-		SetAt(posFirst, GetAt(posNext));
-		SetAt(posNext, temp);
+		m_ctrlPrograms.SetFocus();
 		return TRUE;
-
 	}
-	return FALSE;
+	return CDialogEx::PreTranslateMessage(pMsg);
 }
 
 /**
- * @brief Refresh the list of installed programs by reading from Windows Registry
+ * @brief Compare two programs by the column used for sorting
+ * @param first The first program
+ * @param second The second program
+ * @return Less than 0 when first goes before second, more than 0 when it goes after, 0 when they are equal
+ */
+int CEnumProgramsDlg::compareProgramInfo(const CProgramInfo& first, const CProgramInfo& second) const
+{
+	int nResult{ 0 };
+	switch (m_nSortColumn)
+	{
+		case COLUMN_VERSION:
+			nResult = ::StrCmpLogicalW(first.m_strVersion, second.m_strVersion);
+			break;
+		case COLUMN_PUBLISHER:
+			nResult = first.m_strPublisher.CompareNoCase(second.m_strPublisher);
+			break;
+		case COLUMN_DATE:
+			nResult = compareValues(first.m_dwInstallDate, second.m_dwInstallDate);
+			break;
+		case COLUMN_SIZE:
+			nResult = compareValues(first.m_ullSize, second.m_ullSize);
+			break;
+		case COLUMN_SOURCE:
+			nResult = first.m_strSource.CompareNoCase(second.m_strSource);
+			break;
+		default:
+			nResult = first.m_strName.CompareNoCase(second.m_strName);
+			break;
+	}
+
+	if (nResult != 0)
+		return m_bSortAscending ? nResult : -nResult;
+
+	// The same value in the sorted column, so the name decides
+	return first.m_strName.CompareNoCase(second.m_strName);
+}
+
+/**
+ * @brief Show the sort direction arrow in the header of the sorted column only
+ */
+void CEnumProgramsDlg::updateSortArrow()
+{
+	CHeaderCtrl* pHeader = m_ctrlPrograms.GetHeaderCtrl();
+	if (pHeader == nullptr)
+		return;
+
+	for (int nColumn = 0; nColumn < COLUMN_COUNT; ++nColumn)
+	{
+		HDITEM pItem{};
+		pItem.mask = HDI_FORMAT;
+		if (!pHeader->GetItem(nColumn, &pItem))
+			continue;
+
+		pItem.fmt &= ~(HDF_SORTUP | HDF_SORTDOWN);
+		if (nColumn == m_nSortColumn)
+			pItem.fmt |= m_bSortAscending ? HDF_SORTUP : HDF_SORTDOWN;
+		pHeader->SetItem(nColumn, &pItem);
+	}
+}
+
+/**
+ * @brief Divide the width of the list among the columns
+ */
+void CEnumProgramsDlg::setColumnWidths()
+{
+	// Percent of the list for each column, in the order of the columns
+	static const int arrPercent[COLUMN_COUNT] = { 32, 11, 20, 11, 8, 18 };
+
+	CRect pClientRect;
+	m_ctrlPrograms.GetClientRect(&pClientRect);
+	// Leave room for the vertical scroll bar
+	const int nWidth = pClientRect.Width() - ::GetSystemMetrics(SM_CXVSCROLL);
+	for (int nColumn = 0; nColumn < COLUMN_COUNT; ++nColumn)
+		m_ctrlPrograms.SetColumnWidth(nColumn, nWidth * arrPercent[nColumn] / 100);
+}
+
+/**
+ * @brief Refresh the list of installed programs by reading the Windows Registry
  *
- * Enumerates the Windows Registry key HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall
- * and retrieves the DisplayName for each installed application.
+ * Reads the Uninstall keys of the machine, for the 64-bit and the 32-bit programs,
+ * and of the current user, then shows the programs that match the search box.
  */
 void CEnumProgramsDlg::OnClickedRefresh()
 {
 	// Display wait cursor during lengthy enumeration
 	CWaitCursor pWaitCursor;
 
-	// Disable redrawing for better performance
-	m_ctrlPrograms.SetRedraw(FALSE);
-
-	// Clear existing data
-	m_arrPrograms.RemoveAll();
+	// Clear existing data, so a program that was uninstalled does not stay selected
+	m_arrPrograms.clear();
+	m_arrShown.clear();
 	m_ctrlPrograms.DeleteAllItems();
 
-	// Build a list of installed applications by enumerating
-	// HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall
-	// and fetching "DisplayName" entry for each subkey
+	if (is64BitWindows())
+	{
+		// The 32-bit programs register themselves under Wow6432Node
+		readPrograms(HKEY_LOCAL_MACHINE, IS_KEY, KEY_WOW64_64KEY, _T("64-bit"));
+		readPrograms(HKEY_LOCAL_MACHINE, IS_KEY, KEY_WOW64_32KEY, _T("32-bit"));
+		readPrograms(HKEY_CURRENT_USER, IS_KEY, KEY_WOW64_64KEY, _T("Current user"));
+		readPrograms(HKEY_CURRENT_USER, IS_KEY_WOW, KEY_WOW64_64KEY, _T("Current user (32-bit)"));
+	}
+	else
+	{
+		readPrograms(HKEY_LOCAL_MACHINE, IS_KEY, 0, _T("32-bit"));
+		readPrograms(HKEY_CURRENT_USER, IS_KEY, 0, _T("Current user"));
+	}
 
-	HKEY hKey;
-	// Open the main Uninstall registry key
-	if (::RegOpenKeyEx(HKEY_LOCAL_MACHINE, IS_KEY, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+	fillList();
+}
+
+/**
+ * @brief Add the programs found under an Uninstall registry key
+ * @param hRoot Root key, HKEY_LOCAL_MACHINE or HKEY_CURRENT_USER
+ * @param pszSubKey Path of the Uninstall key under the root key
+ * @param samView KEY_WOW64_64KEY or KEY_WOW64_32KEY to choose the registry view, 0 for the default view
+ * @param pszSource Text for the Source column
+ */
+void CEnumProgramsDlg::readPrograms(HKEY hRoot, LPCTSTR pszSubKey, REGSAM samView, LPCTSTR pszSource)
+{
+	HKEY hKey{ nullptr };
+	if (::RegOpenKeyEx(hRoot, pszSubKey, 0, KEY_READ | samView, &hKey) != ERROR_SUCCESS)
 		return;
 
-	DWORD dwIndex = 0;
-	LONG lRet;
-	DWORD cbName = IS_KEY_LEN;
+	// Each subkey represents an installed application
 	TCHAR szSubKeyName[IS_KEY_LEN];
-
-	// Enumerate all subkeys (each represents an installed application)
-	while ((lRet = ::RegEnumKeyEx(hKey, dwIndex, szSubKeyName, &cbName, NULL,
-		NULL, NULL, NULL)) != ERROR_NO_MORE_ITEMS)
+	for (DWORD dwIndex = 0; ; ++dwIndex)
 	{
-		// Check if enumeration was successful
-		if (lRet == ERROR_SUCCESS)
+		DWORD cbName = IS_KEY_LEN;
+		const LONG lRet = ::RegEnumKeyEx(hKey, dwIndex, szSubKeyName, &cbName, nullptr, nullptr, nullptr, nullptr);
+		if (lRet == ERROR_MORE_DATA)
+			continue;
+		if (lRet != ERROR_SUCCESS)
+			break;
+
+		HKEY hItem{ nullptr };
+		if (::RegOpenKeyEx(hKey, szSubKeyName, 0, KEY_READ | samView, &hItem) != ERROR_SUCCESS)
+			continue;
+
+		// The "DisplayName" value contains the program name, the keys without it are not programs
+		CProgramInfo pProgram;
+		pProgram.m_strName = readRegistryString(hItem, IS_DISPLAY);
+		if (!pProgram.m_strName.IsEmpty())
 		{
-			// Open the application's registry key
-			HKEY hItem;
-			if (::RegOpenKeyEx(hKey, szSubKeyName, 0, KEY_READ, &hItem) != ERROR_SUCCESS)
-				continue;
+			pProgram.m_strVersion = readRegistryString(hItem, _T("DisplayVersion"));
+			pProgram.m_strPublisher = readRegistryString(hItem, _T("Publisher"));
+			pProgram.m_dwInstallDate = readInstallDate(hItem);
+			pProgram.m_strSource = pszSource;
 
-			// Look for the "DisplayName" value which contains the program name
-			TCHAR szDisplayName[IS_KEY_LEN];
-			DWORD dwSize = sizeof(szDisplayName);
-			DWORD dwType;
+			// The estimated size is stored in KB
+			DWORD dwSize{ 0 };
+			DWORD cbSize{ sizeof(dwSize) };
+			if (::RegGetValue(hItem, nullptr, _T("EstimatedSize"), RRF_RT_REG_DWORD, nullptr, &dwSize, &cbSize) == ERROR_SUCCESS)
+				pProgram.m_ullSize = dwSize;
 
-			if (::RegQueryValueEx(hItem, IS_DISPLAY, NULL, &dwType,
-				(LPBYTE)&szDisplayName, &dwSize) == ERROR_SUCCESS)
+			if (pProgram.m_dwInstallDate != 0)
 			{
-				// Add the program name to our array
-				m_arrPrograms.Add(szDisplayName);
+				pProgram.m_strDisplayDate.Format(_T("%04lu-%02lu-%02lu"), pProgram.m_dwInstallDate / 10000,
+					pProgram.m_dwInstallDate / 100 % 100, pProgram.m_dwInstallDate % 100);
 			}
-			// Close the application's registry key
-			::RegCloseKey(hItem);
+			if (pProgram.m_ullSize != 0)
+			{
+				TCHAR szDisplaySize[32];
+				::StrFormatByteSize(static_cast<LONGLONG>(pProgram.m_ullSize) * 1024, szDisplaySize, ARRAYSIZE(szDisplaySize));
+				pProgram.m_strDisplaySize = szDisplaySize;
+			}
+
+			pProgram.m_strSearchText = pProgram.m_strName + _T('\t') + pProgram.m_strVersion + _T('\t') + pProgram.m_strPublisher
+				+ _T('\t') + pProgram.m_strDisplayDate + _T('\t') + pProgram.m_strDisplaySize + _T('\t') + pProgram.m_strSource;
+			m_arrPrograms.push_back(pProgram);
 		}
-		// Move to next subkey
-		dwIndex++;
-		cbName = IS_KEY_LEN;
+		::RegCloseKey(hItem);
 	}
-	// Close the main Uninstall registry key
 	::RegCloseKey(hKey);
+}
 
-	// Sort the programs alphabetically
-	m_arrPrograms.Sort();
+/**
+ * @brief Show the programs that match the search box, in the order chosen by the user
+ *
+ * The selected program stays selected when it is still in the list.
+ */
+void CEnumProgramsDlg::fillList()
+{
+	// Remember the selected program to select it again after the list is built
+	BOOL bSelected{ FALSE };
+	size_t nSelectedProgram{ 0 };
+	const int nSelectedRow = m_ctrlPrograms.GetNextItem(-1, LVNI_SELECTED);
+	if (nSelectedRow >= 0 && static_cast<size_t>(nSelectedRow) < m_arrShown.size())
+	{
+		bSelected = TRUE;
+		nSelectedProgram = m_arrShown[nSelectedRow];
+	}
 
-	// Populate the list control with sorted program names
-	for (int nIndex = 0; nIndex <= m_arrPrograms.GetUpperBound(); nIndex++)
-		m_ctrlPrograms.InsertItem(m_ctrlPrograms.GetItemCount(), m_arrPrograms[nIndex], 0);
+	CString strSearch;
+	GetDlgItemText(IDC_PROGRAMS_SEARCH, strSearch);
+	m_arrShown.clear();
+	for (size_t nIndex = 0; nIndex < m_arrPrograms.size(); ++nIndex)
+	{
+		if (matchesSearch(m_arrPrograms[nIndex].m_strSearchText, strSearch))
+			m_arrShown.push_back(nIndex);
+	}
+
+	std::stable_sort(m_arrShown.begin(), m_arrShown.end(),
+		[this](size_t nFirst, size_t nSecond)
+		{
+			return compareProgramInfo(m_arrPrograms[nFirst], m_arrPrograms[nSecond]) < 0;
+		});
+
+	// Disable redrawing for better performance
+	m_ctrlPrograms.SetRedraw(FALSE);
+	m_ctrlPrograms.DeleteAllItems();
+	int nSelectedItem{ -1 };
+	for (size_t nRow = 0; nRow < m_arrShown.size(); ++nRow)
+	{
+		const CProgramInfo& pProgram = m_arrPrograms[m_arrShown[nRow]];
+		const int nItem = m_ctrlPrograms.InsertItem(static_cast<int>(nRow), pProgram.m_strName);
+		m_ctrlPrograms.SetItemText(nItem, COLUMN_VERSION, pProgram.m_strVersion);
+		m_ctrlPrograms.SetItemText(nItem, COLUMN_PUBLISHER, pProgram.m_strPublisher);
+		m_ctrlPrograms.SetItemText(nItem, COLUMN_DATE, pProgram.m_strDisplayDate);
+		m_ctrlPrograms.SetItemText(nItem, COLUMN_SIZE, pProgram.m_strDisplaySize);
+		m_ctrlPrograms.SetItemText(nItem, COLUMN_SOURCE, pProgram.m_strSource);
+		if (bSelected && m_arrShown[nRow] == nSelectedProgram)
+			nSelectedItem = nItem;
+	}
 
 	// Re-enable redrawing and update the display
 	m_ctrlPrograms.SetRedraw(TRUE);
-	m_ctrlPrograms.UpdateWindow();
+	if (nSelectedItem >= 0)
+	{
+		m_ctrlPrograms.SetItemState(nSelectedItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		m_ctrlPrograms.EnsureVisible(nSelectedItem, FALSE);
+	}
+	m_ctrlPrograms.Invalidate();
+
+	CString strCount;
+	if (m_arrShown.size() != m_arrPrograms.size())
+		strCount.Format(_T("%zu of %zu programs"), m_arrShown.size(), m_arrPrograms.size());
+	else if (m_arrPrograms.size() == 1)
+		strCount = _T("1 program");
+	else
+		strCount.Format(_T("%zu programs"), m_arrPrograms.size());
+	SetDlgItemText(IDC_PROGRAMS_COUNT, strCount);
+}
+
+/**
+ * @brief Sort the list by the column whose header was clicked, clicking it again reverses the order
+ */
+void CEnumProgramsDlg::OnColumnclickPrograms(NMHDR* pNMHDR, LRESULT* pResult)
+{
+	const NMLISTVIEW* pNMListView = reinterpret_cast<NMLISTVIEW*>(pNMHDR);
+	if (pNMListView->iSubItem == m_nSortColumn)
+	{
+		m_bSortAscending = !m_bSortAscending;
+	}
+	else
+	{
+		m_nSortColumn = pNMListView->iSubItem;
+		// The newest and the biggest programs are the ones to look for first
+		m_bSortAscending = (m_nSortColumn != COLUMN_DATE && m_nSortColumn != COLUMN_SIZE);
+	}
+	updateSortArrow();
+	fillList();
+	*pResult = 0;
+}
+
+/**
+ * @brief Show only the programs that match the text of the search box
+ */
+void CEnumProgramsDlg::OnChangeSearch()
+{
+	fillList();
+}
+
+/**
+ * @brief Save the programs shown in the list, in the order shown, to a CSV file
+ */
+void CEnumProgramsDlg::OnClickedExport()
+{
+	CFileDialog pFileDialog(FALSE, _T("csv"), _T("InstalledPrograms.csv"),
+		OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST,
+		_T("CSV files (*.csv)|*.csv|All files (*.*)|*.*||"), this);
+	if (pFileDialog.DoModal() != IDOK)
+		return;
+
+	CString strText{ _T("Name,Version,Publisher,Install Date,Size (KB),Source\r\n") };
+	for (const size_t nIndex : m_arrShown)
+	{
+		const CProgramInfo& pProgram = m_arrPrograms[nIndex];
+		CString strSize;
+		if (pProgram.m_ullSize != 0)
+			strSize.Format(_T("%I64u"), pProgram.m_ullSize);
+
+		strText += quoteCsvField(pProgram.m_strName) + _T(',') + quoteCsvField(pProgram.m_strVersion) + _T(',')
+			+ quoteCsvField(pProgram.m_strPublisher) + _T(',') + pProgram.m_strDisplayDate + _T(',')
+			+ strSize + _T(',') + quoteCsvField(pProgram.m_strSource) + _T("\r\n");
+	}
+	saveTextFile(pFileDialog.GetPathName(), strText);
 }
 
 /**

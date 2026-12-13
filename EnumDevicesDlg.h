@@ -125,6 +125,8 @@ typedef struct _tagDEVLIST
 	TCHAR              szInstallID[LINE_LEN];
 	TCHAR              szName[MAX_PATH];
 	TCHAR              szPath[MAX_PATH];
+	TCHAR              szClass[MAX_PATH];
+	int                nImage;
 	struct _tagDEVLIST* pNext;
 }DEVICE_LIST, * PDEVICE_LIST;
 
@@ -134,7 +136,8 @@ char EnumWDMDriver(const UINT, const UINT);
 // void GetDriverDetialInfo(HTREEITEM, const UINT, const TCHAR*, const int, const int);
 void GetDeviceInstanceID(HDEVINFO, SP_DEVINFO_DATA*, TCHAR*, HWND hDlg);
 void GetDeviceInterfaceInfo(HDEVINFO, SP_DEVINFO_DATA, TCHAR*, HWND hDlg);
-void GetOtherInfo(GUID, const DWORD, const UINT, HWND hDlg);
+void GetOtherInfo(const DEVICE_LIST*, const UINT, HWND hDlg);
+void GetDriverName(HWND, const TCHAR*);
 void FindSpecResource(const DEVINST, const DWORD, const DWORD, const UINT, HWND hDlg);
 
 HTREEITEM MakeRootTree();
@@ -147,9 +150,8 @@ void FreeAllDeviceOrderNode();
 
 char InitialDeviceList();
 DEVICE_LIST* AllocNewDeviceNode(HWND hDlg);
-char AddNewDeviceNode(const GUID, const char*, const char*,
-	const char*, const DWORD, const DWORD, HWND hDlg);
-char FindDeviceName(const char*, const UINT, const UINT, HWND hDlg);
+char AddNewDeviceNode(const GUID, const TCHAR*, const TCHAR*,
+	const TCHAR*, const TCHAR*, const int, const DWORD, const DWORD, HWND hDlg);
 void GetDeviceDetailInfo(DEVICE_LIST*, HWND hDlg);
 void DisplayDriverDetailInfo(HTREEITEM, const UINT,
 	const char*, const int, const int, HWND hDlg);
@@ -182,12 +184,24 @@ public:
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
+	virtual BOOL PreTranslateMessage(MSG* pMsg);
 
 protected:
 	virtual BOOL OnInitDialog();
 	afx_msg void OnDestroy();
 	void EnumDevices();
 	afx_msg void OnSelchangedDevices(NMHDR* pNMHDR, LRESULT* pResult);
+	afx_msg void OnChangeSearch();
+	afx_msg void OnClickedCopy();
+	afx_msg void OnClickedSave();
 
 	DECLARE_MESSAGE_MAP()
+
+private:
+	BOOL m_bFillingTree{ FALSE };	// set while the tree is rebuilt, because then the selection is not a choice of the user
+
+	void fillDeviceTree();
+	void showDeviceDetails(DEVICE_LIST* pDevice);
+	DEVICE_LIST* getSelectedDevice();
+	CString getDeviceText(const DEVICE_LIST* pDevice);
 };

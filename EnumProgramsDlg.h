@@ -19,12 +19,18 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 // CEnumProgramsDlg dialog
 
-class CSortStringArray : public CStringArray
+// A program found under an Uninstall registry key
+struct CProgramInfo
 {
-public:
-	void Sort();
-private:
-	BOOL CompareAndSwap(int pos);
+	CString m_strName;
+	CString m_strVersion;
+	CString m_strPublisher;
+	DWORD m_dwInstallDate{ 0 };	// yyyymmdd, 0 when unknown
+	ULONGLONG m_ullSize{ 0 };	// in KB, 0 when unknown
+	CString m_strSource;		// where the program was found, for example 32-bit
+	CString m_strDisplayDate;	// the install date as yyyy-mm-dd
+	CString m_strDisplaySize;	// the size as KB, MB or GB
+	CString m_strSearchText;	// everything shown for the program, for the search box
 };
 
 class CEnumProgramsDlg : public CDialogEx
@@ -40,18 +46,34 @@ public:
 	enum { IDD = IDD_ENUMPROGRAMS_DIALOG };
 #endif
 	CWndResizer m_pWindowResizer;
-	CSortStringArray m_arrPrograms;
+	std::vector<CProgramInfo> m_arrPrograms;	// every program found in the registry
+	std::vector<size_t> m_arrShown;				// the programs in the list, in order, as indexes into m_arrPrograms
 	CListCtrl m_ctrlPrograms;
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
+	virtual BOOL PreTranslateMessage(MSG* pMsg);
 
 protected:
 	virtual BOOL OnInitDialog();
 	afx_msg void OnDestroy();
 	afx_msg void OnBnClickedVersion();
 	afx_msg void OnClickedRefresh();
+	afx_msg void OnClickedExport();
+	afx_msg void OnChangeSearch();
+	afx_msg void OnColumnclickPrograms(NMHDR* pNMHDR, LRESULT* pResult);
 
 	DECLARE_MESSAGE_MAP()
-public:
+
+private:
+	enum { COLUMN_NAME, COLUMN_VERSION, COLUMN_PUBLISHER, COLUMN_DATE, COLUMN_SIZE, COLUMN_SOURCE, COLUMN_COUNT };
+
+	int m_nSortColumn{ COLUMN_NAME };
+	BOOL m_bSortAscending{ TRUE };
+
+	void readPrograms(HKEY hRoot, LPCTSTR pszSubKey, REGSAM samView, LPCTSTR pszSource);
+	void fillList();
+	void updateSortArrow();
+	void setColumnWidths();
+	int compareProgramInfo(const CProgramInfo& first, const CProgramInfo& second) const;
 };
