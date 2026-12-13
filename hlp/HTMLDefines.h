@@ -7,6 +7,7 @@
 #define HID_WRITE_PASTEASHYPERLINK              0x18002
 #define HID_PROPERTIES                          0x18003
 #define HID_KILL_PROCESS                        0x18004
+#define HID_ELEVATED_MODE                       0x18012
  
 // Prompts (IDP_*) 
 #define HIDP_OLE_INIT_FAILED                    0x30064

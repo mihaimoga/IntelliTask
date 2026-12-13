@@ -43,6 +43,7 @@ public:
 	afx_msg void OnDestroy();
 	afx_msg void OnSize(UINT nType, int cx, int cy);
 	afx_msg void OnTimer(UINT_PTR nIDEvent);
+	afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
 	afx_msg void OnDblClickEntry(NMHDR *pNMHDR, LRESULT *pResult);
 
 public:
@@ -51,6 +52,14 @@ public:
 	CString FormatSize(ULONGLONG nFormatSize);
 	bool Refresh();
 
+	// The columns are chosen from the context menu of the header; Process is always shown
+	bool IsColumnVisible(int nColumnID) const;
+	void SetColumnVisible(int nColumnID, bool bVisible);
+	void ResetColumns();
+
+	// Shows the details that could not be read before, for example after the debug privilege was enabled
+	void ReloadProcessDetails();
+
 public:
 	bool m_bInitialized;
 	CMainFrame* m_pMainFrame;
@@ -58,5 +67,23 @@ public:
 	UINT m_nRefreshTimerID;
 
 protected:
+	void LoadColumnSettings();
+	void SaveColumnWidths();
+	void CreateColumns();
+	void RebuildColumns();
+	void FillList();
+	void UpdateList();
+	void UpdateCells();
+	int GetColumnIndex(int nColumnID);
+	int GetFillColumn();
+	int FindProcessItem(DWORD dwProcessID);
+	bool GetSelectedProcessID(DWORD& dwProcessID);
+	void SelectProcess(DWORD dwProcessID);
+	CString GetCellText(const CProcessData& pData, int nColumnID);
+
+protected:
+	DWORD m_dwVisibleColumns;
+	int m_arrColumnWidths[PCOL_COUNT];
+
 	DECLARE_MESSAGE_MAP()
 };

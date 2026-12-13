@@ -14,9 +14,11 @@ You should have received a copy of the GNU General Public License along with
 IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #include "stdafx.h"
-#include "IntelliTask.h"
 #include "ProcessList.h"
 #include "VersionInfo.h"
+#include <sddl.h>
+#include <algorithm>
+#include <cmath>
 
 /**
  * @brief Dynamic class implementation macro for CProcessData
@@ -33,8 +35,544 @@ IMPLEMENT_DYNAMIC(CProcessData, CObject)
 IMPLEMENT_DYNAMIC(CSystemSnapshot, CObject)
 
 ///////////////////////////////////////////////////////////////////////////////
+// NtQuerySystemInformation is resolved at run time, so these are declared here
+// with the layout that Windows documents in winternl.h and in the symbols.
+///////////////////////////////////////////////////////////////////////////////
+
+typedef LONG NT_STATUS;
+typedef NT_STATUS(NTAPI* PFN_NT_QUERY_SYSTEM_INFORMATION)(ULONG nClass, PVOID pInformation, ULONG nLength, PULONG pnReturnLength);
+
+struct NT_UNICODE_STRING
+{
+	USHORT Length;
+	USHORT MaximumLength;
+	PWSTR Buffer;
+};
+
+// The pointer sized members keep the layout right for both the 32-bit and the 64-bit build
+struct NT_SYSTEM_PROCESS_INFORMATION
+{
+	ULONG NextEntryOffset;
+	ULONG NumberOfThreads;
+	LARGE_INTEGER WorkingSetPrivateSize;
+	ULONG HardFaultCount;
+	ULONG NumberOfThreadsHighWatermark;
+	ULONGLONG CycleTime;
+	LARGE_INTEGER CreateTime;
+	LARGE_INTEGER UserTime;
+	LARGE_INTEGER KernelTime;
+	NT_UNICODE_STRING ImageName;
+	LONG BasePriority;
+	HANDLE UniqueProcessId;
+	HANDLE InheritedFromUniqueProcessId;
+	ULONG HandleCount;
+	ULONG SessionId;
+	ULONG_PTR UniqueProcessKey;
+	SIZE_T PeakVirtualSize;
+	SIZE_T VirtualSize;
+	ULONG PageFaultCount;
+	SIZE_T PeakWorkingSetSize;
+	SIZE_T WorkingSetSize;
+	SIZE_T QuotaPeakPagedPoolUsage;
+	SIZE_T QuotaPagedPoolUsage;
+	SIZE_T QuotaPeakNonPagedPoolUsage;
+	SIZE_T QuotaNonPagedPoolUsage;
+	SIZE_T PagefileUsage;
+	SIZE_T PeakPagefileUsage;
+	SIZE_T PrivatePageCount;
+	LARGE_INTEGER ReadOperationCount;
+	LARGE_INTEGER WriteOperationCount;
+	LARGE_INTEGER OtherOperationCount;
+	LARGE_INTEGER ReadTransferCount;
+	LARGE_INTEGER WriteTransferCount;
+	LARGE_INTEGER OtherTransferCount;
+};
+
+struct NT_SYSTEM_PROCESS_ID_INFORMATION
+{
+	HANDLE ProcessId;
+	NT_UNICODE_STRING ImageName;
+};
+
+namespace
+{
+	constexpr ULONG NT_SYSTEM_PROCESS_INFORMATION_CLASS = 5;
+	constexpr ULONG NT_SYSTEM_PROCESS_ID_INFORMATION_CLASS = 88;
+	constexpr NT_STATUS NT_STATUS_INFO_LENGTH_MISMATCH = static_cast<NT_STATUS>(0xC0000004L);
+	constexpr SIZE_T INITIAL_BUFFER_SIZE = 1024 * 1024;
+	constexpr SIZE_T BUFFER_SLACK = 64 * 1024;
+	constexpr int MAX_QUERY_ATTEMPTS = 8;
+	constexpr DWORD MAX_IMAGE_PATH = 32768;
+	constexpr ULONGLONG DOS_DEVICES_REFRESH_MS = 5000;
+	constexpr size_t MAX_VERSION_CACHE_SIZE = 4096;
+	constexpr DWORD KERNEL_PROCESS_ID = 4;
+
+	PFN_NT_QUERY_SYSTEM_INFORMATION GetQuerySystemInformation()
+	{
+		static const PFN_NT_QUERY_SYSTEM_INFORMATION pQuery = reinterpret_cast<PFN_NT_QUERY_SYSTEM_INFORMATION>(
+			::GetProcAddress(::GetModuleHandle(_T("ntdll.dll")), "NtQuerySystemInformation"));
+		return pQuery;
+	}
+
+	ULONGLONG ToQuad(const FILETIME& ftTime)
+	{
+		return (static_cast<ULONGLONG>(ftTime.dwHighDateTime) << 32) | ftTime.dwLowDateTime;
+	}
+
+	// The image name is not guaranteed to end with a NUL and has to stay inside the buffer
+	CString ReadImageName(const NT_SYSTEM_PROCESS_INFORMATION& pEntry, const BYTE* pBegin, SIZE_T nValid)
+	{
+		const BYTE* pName = reinterpret_cast<const BYTE*>(pEntry.ImageName.Buffer);
+		if ((pName == nullptr) || (pEntry.ImageName.Length == 0) || (pName < pBegin) || (pName + pEntry.ImageName.Length > pBegin + nValid))
+		{
+			return CString();
+		}
+		return CString(pEntry.ImageName.Buffer, static_cast<int>(pEntry.ImageName.Length / sizeof(WCHAR)));
+	}
+
+	bool StartsWithNoCase(const CString& strText, LPCTSTR pszPrefix)
+	{
+		const size_t nLength = ::_tcslen(pszPrefix);
+		return (static_cast<size_t>(strText.GetLength()) >= nLength) && (::_tcsnicmp(strText, pszPrefix, nLength) == 0);
+	}
+
+	std::wstring ToCacheKey(const CString& strFilePath)
+	{
+		CString strKey(strFilePath);
+		strKey.MakeLower();
+		return std::wstring(strKey.GetString(), static_cast<size_t>(strKey.GetLength()));
+	}
+
+	template<typename T>
+	void UpdateValue(T& tValue, const T& tNewValue, DWORD& dwChanged, int nColumn)
+	{
+		if (tValue != tNewValue)
+		{
+			tValue = tNewValue;
+			dwChanged |= ColumnBit(nColumn);
+		}
+	}
+
+	template<typename T>
+	int CompareValues(const T& tLeft, const T& tRight)
+	{
+		return (tLeft < tRight) ? -1 : ((tRight < tLeft) ? 1 : 0);
+	}
+
+	int CompareText(const CString& strLeft, const CString& strRight)
+	{
+		const int nResult = strLeft.CompareNoCase(strRight);
+		return (nResult < 0) ? -1 : ((nResult > 0) ? 1 : 0);
+	}
+
+	// A 32-bit build running on 64-bit Windows would otherwise be sent to SysWOW64 when it reads a file from System32
+	class CFsRedirectionGuard
+	{
+	public:
+		CFsRedirectionGuard()
+			: m_pOldValue(nullptr)
+			, m_bDisabled(::Wow64DisableWow64FsRedirection(&m_pOldValue) != FALSE)
+		{
+		}
+
+		~CFsRedirectionGuard()
+		{
+			if (m_bDisabled)
+			{
+				::Wow64RevertWow64FsRedirection(m_pOldValue);
+			}
+		}
+
+		CFsRedirectionGuard(const CFsRedirectionGuard&) = delete;
+		CFsRedirectionGuard& operator=(const CFsRedirectionGuard&) = delete;
+
+	private:
+		PVOID m_pOldValue;
+		bool m_bDisabled;
+	};
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// CProcessInfoLoader
+//
+// Reads the details of a process that do not change while it runs. Only
+// PROCESS_QUERY_LIMITED_INFORMATION is requested, which Windows grants for more
+// processes than PROCESS_QUERY_INFORMATION | PROCESS_VM_READ. When even that is
+// refused, what can be found out without a process handle is used instead.
+///////////////////////////////////////////////////////////////////////////////
+
+class CProcessInfoLoader
+{
+public:
+	CProcessInfoLoader();
+
+	void Load(DWORD dwProcessID, CProcessStaticInfo& pInfo);
+
+private:
+	struct CVersionEntry
+	{
+		ULONGLONG nWriteTime = 0;
+		ULONGLONG nSize = 0;
+		CString strDescription;
+		CString strCompany;
+		CString strVersion;
+	};
+
+	CString QueryImagePath(HANDLE hProcess) const;
+	CString QueryNtImagePath(DWORD dwProcessID) const;
+	CString NtPathToDosPath(const CString& strNtPath);
+	bool MatchDosDevice(const CString& strNtPath, CString& strDosPath) const;
+	void LoadDosDevices();
+	CString QueryUser(HANDLE hProcess);
+	CString ResolveAccount(PSID pSid);
+	CString GetSystemUser();
+	CString GetKernelPath() const;
+	void LoadVersionInfo(const CString& strFilePath, CProcessStaticInfo& pInfo);
+
+private:
+	CString m_strWindowsDirectory;
+	CString m_strNativePlatform;
+	std::vector<std::pair<CString, TCHAR>> m_arrDosDevices;
+	ULONGLONG m_nDosDevicesTick;
+	std::unordered_map<std::string, CString> m_mapAccounts;
+	std::unordered_map<std::wstring, CVersionEntry> m_mapVersions;
+};
+
+CProcessInfoLoader::CProcessInfoLoader()
+	: m_nDosDevicesTick(0)
+{
+	TCHAR szWindowsDirectory[MAX_PATH] = {};
+	if (::GetWindowsDirectory(szWindowsDirectory, _countof(szWindowsDirectory)) != 0)
+	{
+		m_strWindowsDirectory = szWindowsDirectory;
+	}
+
+	SYSTEM_INFO pSystemInfo = {};
+	::GetNativeSystemInfo(&pSystemInfo);
+	const bool bNative64 = (pSystemInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64) ||
+		(pSystemInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64) ||
+		(pSystemInfo.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_IA64);
+	m_strNativePlatform = bNative64 ? _T("64-bit") : _T("32-bit");
+}
+
+void CProcessInfoLoader::Load(DWORD dwProcessID, CProcessStaticInfo& pInfo)
+{
+	pInfo = CProcessStaticInfo();
+
+	CHandle hProcess;
+	if (dwProcessID != 0)
+	{
+		hProcess.Attach(::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, dwProcessID));
+	}
+	pInfo.bHandleAccess = (static_cast<HANDLE>(hProcess) != nullptr);
+
+	if (pInfo.bHandleAccess)
+	{
+		pInfo.strFilePath = QueryImagePath(hProcess);
+		pInfo.strUser = QueryUser(hProcess);
+
+		BOOL bWow64 = FALSE;
+		if (::IsWow64Process(hProcess, &bWow64))
+		{
+			if (bWow64)
+			{
+				pInfo.strPlatform = _T("32-bit");
+			}
+			else
+			{
+				pInfo.strPlatform = m_strNativePlatform;
+			}
+		}
+	}
+
+	if (pInfo.strFilePath.IsEmpty() && (dwProcessID != 0))
+	{
+		pInfo.strFilePath = NtPathToDosPath(QueryNtImagePath(dwProcessID));
+	}
+
+	// The idle process and the kernel process have neither a token nor an image that can be queried
+	if (dwProcessID == KERNEL_PROCESS_ID)
+	{
+		if (pInfo.strFilePath.IsEmpty())
+		{
+			pInfo.strFilePath = GetKernelPath();
+		}
+	}
+	if ((dwProcessID == 0) || (dwProcessID == KERNEL_PROCESS_ID))
+	{
+		if (pInfo.strUser.IsEmpty())
+		{
+			pInfo.strUser = GetSystemUser();
+		}
+		if (pInfo.strPlatform.IsEmpty())
+		{
+			pInfo.strPlatform = m_strNativePlatform;
+		}
+	}
+
+	if (!pInfo.strFilePath.IsEmpty())
+	{
+		LoadVersionInfo(pInfo.strFilePath, pInfo);
+	}
+}
+
+// QueryFullProcessImageName is not limited to MAX_PATH, so the buffer grows until the path fits
+CString CProcessInfoLoader::QueryImagePath(HANDLE hProcess) const
+{
+	std::vector<TCHAR> arrPath(MAX_PATH);
+	for (;;)
+	{
+		DWORD dwLength = static_cast<DWORD>(arrPath.size());
+		if (::QueryFullProcessImageName(hProcess, 0, arrPath.data(), &dwLength))
+		{
+			return CString(arrPath.data(), static_cast<int>(dwLength));
+		}
+		if ((::GetLastError() != ERROR_INSUFFICIENT_BUFFER) || (arrPath.size() >= MAX_IMAGE_PATH))
+		{
+			return CString();
+		}
+		arrPath.resize(arrPath.size() * 2);
+	}
+}
+
+// Works without a process handle, but returns an NT path such as \Device\HarddiskVolume3\Windows\System32\services.exe
+CString CProcessInfoLoader::QueryNtImagePath(DWORD dwProcessID) const
+{
+	const PFN_NT_QUERY_SYSTEM_INFORMATION pQuery = GetQuerySystemInformation();
+	if (pQuery == nullptr)
+	{
+		return CString();
+	}
+
+	std::vector<WCHAR> arrName(512);
+	for (int nAttempt = 0; nAttempt < 2; ++nAttempt)
+	{
+		NT_SYSTEM_PROCESS_ID_INFORMATION pInformation = {};
+		pInformation.ProcessId = reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(dwProcessID));
+		pInformation.ImageName.MaximumLength = static_cast<USHORT>(arrName.size() * sizeof(WCHAR));
+		pInformation.ImageName.Buffer = arrName.data();
+
+		const NT_STATUS nStatus = pQuery(NT_SYSTEM_PROCESS_ID_INFORMATION_CLASS, &pInformation, sizeof(pInformation), nullptr);
+		if (nStatus >= 0)
+		{
+			return CString(pInformation.ImageName.Buffer, static_cast<int>(pInformation.ImageName.Length / sizeof(WCHAR)));
+		}
+
+		// A buffer that is too small is reported with the size that is needed
+		const size_t nRequired = pInformation.ImageName.MaximumLength / sizeof(WCHAR);
+		if ((nStatus != NT_STATUS_INFO_LENGTH_MISMATCH) || (nRequired <= arrName.size()))
+		{
+			break;
+		}
+		arrName.resize(nRequired);
+	}
+	return CString();
+}
+
+// Names that do not start a path on a drive, such as "Registry", are rejected
+CString CProcessInfoLoader::NtPathToDosPath(const CString& strNtPath)
+{
+	if (StartsWithNoCase(strNtPath, _T("\\??\\")))
+	{
+		const CString strDosPath = strNtPath.Mid(4);
+		return ((strDosPath.GetLength() > 2) && (strDosPath[1] == _T(':'))) ? strDosPath : CString();
+	}
+
+	if (StartsWithNoCase(strNtPath, _T("\\SystemRoot\\")))
+	{
+		return m_strWindowsDirectory.IsEmpty() ? CString() : (m_strWindowsDirectory + strNtPath.Mid(11));
+	}
+
+	if (!StartsWithNoCase(strNtPath, _T("\\Device\\")))
+	{
+		return CString();
+	}
+
+	if (m_arrDosDevices.empty())
+	{
+		LoadDosDevices();
+	}
+
+	CString strDosPath;
+	if (MatchDosDevice(strNtPath, strDosPath))
+	{
+		return strDosPath;
+	}
+
+	// A drive may have been mounted after the table was read
+	if ((::GetTickCount64() - m_nDosDevicesTick) > DOS_DEVICES_REFRESH_MS)
+	{
+		LoadDosDevices();
+		if (MatchDosDevice(strNtPath, strDosPath))
+		{
+			return strDosPath;
+		}
+	}
+	return CString();
+}
+
+bool CProcessInfoLoader::MatchDosDevice(const CString& strNtPath, CString& strDosPath) const
+{
+	for (const auto& pDevice : m_arrDosDevices)
+	{
+		const int nLength = pDevice.first.GetLength();
+		if ((strNtPath.GetLength() > nLength) && (strNtPath[nLength] == _T('\\')) &&
+			(::_tcsnicmp(strNtPath, pDevice.first, nLength) == 0))
+		{
+			strDosPath = CString(pDevice.second) + _T(":") + strNtPath.Mid(nLength);
+			return true;
+		}
+	}
+	return false;
+}
+
+void CProcessInfoLoader::LoadDosDevices()
+{
+	m_arrDosDevices.clear();
+	m_nDosDevicesTick = ::GetTickCount64();
+
+	TCHAR szTarget[MAX_PATH] = {};
+	for (TCHAR cDrive = _T('A'); cDrive <= _T('Z'); ++cDrive)
+	{
+		const TCHAR szDrive[] = { cDrive, _T(':'), _T('\0') };
+		if (::QueryDosDevice(szDrive, szTarget, _countof(szTarget)) != 0)
+		{
+			m_arrDosDevices.emplace_back(CString(szTarget), cDrive);
+		}
+	}
+}
+
+CString CProcessInfoLoader::QueryUser(HANDLE hProcess)
+{
+	HANDLE hToken = nullptr;
+	if (!::OpenProcessToken(hProcess, TOKEN_QUERY, &hToken))
+	{
+		return CString();
+	}
+	CHandle pToken;
+	pToken.Attach(hToken);
+
+	DWORD dwLength = 0;
+	::GetTokenInformation(hToken, TokenUser, nullptr, 0, &dwLength);
+	if (dwLength == 0)
+	{
+		return CString();
+	}
+
+	std::vector<BYTE> arrBuffer(dwLength);
+	if (!::GetTokenInformation(hToken, TokenUser, arrBuffer.data(), dwLength, &dwLength))
+	{
+		return CString();
+	}
+	return ResolveAccount(reinterpret_cast<const TOKEN_USER*>(arrBuffer.data())->User.Sid);
+}
+
+// Looking an account up can be slow, so every SID is resolved only once
+CString CProcessInfoLoader::ResolveAccount(PSID pSid)
+{
+	const std::string strKey(reinterpret_cast<const char*>(pSid), ::GetLengthSid(pSid));
+	const auto it = m_mapAccounts.find(strKey);
+	if (it != m_mapAccounts.end())
+	{
+		return it->second;
+	}
+
+	CString strAccount;
+	TCHAR szName[256] = {};
+	TCHAR szDomain[256] = {};
+	DWORD dwName = _countof(szName);
+	DWORD dwDomain = _countof(szDomain);
+	SID_NAME_USE eUse = SidTypeUnknown;
+	if (::LookupAccountSid(nullptr, pSid, szName, &dwName, szDomain, &dwDomain, &eUse))
+	{
+		strAccount = szName;
+		if (szDomain[0] != _T('\0'))
+		{
+			strAccount = CString(szDomain) + _T("\\") + strAccount;
+		}
+	}
+	else
+	{
+		LPTSTR pszSid = nullptr;
+		if (::ConvertSidToStringSid(pSid, &pszSid))
+		{
+			strAccount = pszSid;
+			::LocalFree(pszSid);
+		}
+	}
+
+	m_mapAccounts.emplace(strKey, strAccount);
+	return strAccount;
+}
+
+CString CProcessInfoLoader::GetSystemUser()
+{
+	BYTE arrSid[SECURITY_MAX_SID_SIZE] = {};
+	DWORD dwSize = sizeof(arrSid);
+	if (!::CreateWellKnownSid(WinLocalSystemSid, nullptr, arrSid, &dwSize))
+	{
+		return CString();
+	}
+	return ResolveAccount(arrSid);
+}
+
+CString CProcessInfoLoader::GetKernelPath() const
+{
+	if (m_strWindowsDirectory.IsEmpty())
+	{
+		return CString();
+	}
+
+	const CString strPath = m_strWindowsDirectory + _T("\\System32\\ntoskrnl.exe");
+	const CFsRedirectionGuard pGuard;
+	return (::GetFileAttributes(strPath) != INVALID_FILE_ATTRIBUTES) ? strPath : CString();
+}
+
+// Many processes run the same file, so its version resource is read once and kept until the file changes
+void CProcessInfoLoader::LoadVersionInfo(const CString& strFilePath, CProcessStaticInfo& pInfo)
+{
+	const CFsRedirectionGuard pGuard;
+
+	WIN32_FILE_ATTRIBUTE_DATA pAttributes = {};
+	const bool bStamped = (::GetFileAttributesEx(strFilePath, GetFileExInfoStandard, &pAttributes) != FALSE);
+	CVersionEntry pEntry;
+	pEntry.nWriteTime = ToQuad(pAttributes.ftLastWriteTime);
+	pEntry.nSize = (static_cast<ULONGLONG>(pAttributes.nFileSizeHigh) << 32) | pAttributes.nFileSizeLow;
+
+	const std::wstring strKey = ToCacheKey(strFilePath);
+	const auto it = m_mapVersions.find(strKey);
+	if (bStamped && (it != m_mapVersions.end()) && (it->second.nWriteTime == pEntry.nWriteTime) && (it->second.nSize == pEntry.nSize))
+	{
+		pInfo.strDescription = it->second.strDescription;
+		pInfo.strCompany = it->second.strCompany;
+		pInfo.strVersion = it->second.strVersion;
+		return;
+	}
+
+	CVersionInfo pVersionInfo;
+	if (pVersionInfo.Load(strFilePath))
+	{
+		pEntry.strDescription = pVersionInfo.GetFileDescription().c_str();
+		pEntry.strCompany = pVersionInfo.GetCompanyName().c_str();
+		pEntry.strVersion = pVersionInfo.GetFileVersionAsString().c_str();
+	}
+	pInfo.strDescription = pEntry.strDescription;
+	pInfo.strCompany = pEntry.strCompany;
+	pInfo.strVersion = pEntry.strVersion;
+
+	if (bStamped)
+	{
+		if (m_mapVersions.size() >= MAX_VERSION_CACHE_SIZE)
+		{
+			m_mapVersions.clear();
+		}
+		m_mapVersions[strKey] = std::move(pEntry);
+	}
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // CProcessData member functions
-// 
+//
 // This class encapsulates information about a single running process,
 // including identification, performance metrics, and version information.
 ///////////////////////////////////////////////////////////////////////////////
@@ -44,50 +582,18 @@ IMPLEMENT_DYNAMIC(CSystemSnapshot, CObject)
  * Initializes all process data members to zero/default values
  */
 CProcessData::CProcessData()
+	: m_dwProcessID(0)
+	, m_dwParentProcessID(0)
+	, m_nBasePriority(0)
+	, m_dwThreadCount(0)
+	, m_dwHandleCount(0)
+	, m_nWorkingSet(0)
+	, m_nPrivateBytes(0)
+	, m_nCreateTime(0)
+	, m_bHandleAccess(false)
+	, m_dwChanged(0)
+	, m_nGeneration(0)
 {
-	// Initialize process identifiers
-	m_dwProcessID = 0;
-	m_dwParentProcessID = 0;
-	// Initialize process metrics
-	m_dwPriority = 0;
-	m_cpuUsage = 0;
-	m_memUsage = 0;
-	// String members are auto-initialized by CString constructor
-}
-
-/**
- * @brief Parameterized constructor for CProcessData
- * @param dwProcessID The process identifier
- * @param dwParentProcessID The parent process identifier
- * @param dwPriority The process priority level
- * @param cpuUsage The CPU usage percentage
- * @param memUsage The memory usage in bytes
- * @param strFileName The executable file name
- * @param strFilePath The full path to the executable
- * @param strDescription The file description from version info
- * @param strCompany The company name from version info
- * @param strVersion The version string from version info
- */
-CProcessData::CProcessData(DWORD dwProcessID, DWORD dwParentProcessID, DWORD dwPriority, DOUBLE cpuUsage, DWORD memUsage,
-	CString strFileName, CString strFilePath, CString strDescription, CString strCompany, CString strVersion)
-{
-	// Store process identification information
-	m_dwProcessID = dwProcessID;
-	m_dwParentProcessID = dwParentProcessID;
-
-	// Store process performance metrics
-	m_dwPriority = dwPriority;
-	m_cpuUsage = cpuUsage;
-	m_memUsage = memUsage;
-
-	// Store process file information
-	m_strFileName = strFileName;
-	m_strFilePath = strFilePath;
-
-	// Store version information
-	m_strDescription = strDescription;
-	m_strCompany = strCompany;
-	m_strVersion = strVersion;
 }
 
 /**
@@ -97,300 +603,148 @@ CProcessData::~CProcessData()
 {
 }
 
+// The base priority is what Windows derives from the priority class of the process
+CString CProcessData::GetPriorityText() const
+{
+	switch (m_nBasePriority)
+	{
+		case 0:
+			return CString();
+		case 4:
+			return _T("Low");
+		case 6:
+			return _T("Below Normal");
+		case 8:
+			return _T("Normal");
+		case 10:
+			return _T("Above Normal");
+		case 13:
+			return _T("High");
+		case 24:
+			return _T("Realtime");
+		default:
+		{
+			CString strPriority;
+			strPriority.Format(_T("%ld"), m_nBasePriority);
+			return strPriority;
+		}
+	}
+}
+
+DWORD CProcessData::ApplyStaticInfo(const CProcessStaticInfo& pInfo)
+{
+	DWORD dwChanged = 0;
+	UpdateValue(m_strFilePath, pInfo.strFilePath, dwChanged, PCOL_FULL_PATH);
+	UpdateValue(m_strUser, pInfo.strUser, dwChanged, PCOL_USER_NAME);
+	UpdateValue(m_strPlatform, pInfo.strPlatform, dwChanged, PCOL_PLATFORM);
+	UpdateValue(m_strDescription, pInfo.strDescription, dwChanged, PCOL_DESCRIPTION);
+	UpdateValue(m_strCompany, pInfo.strCompany, dwChanged, PCOL_COMPANY);
+	UpdateValue(m_strVersion, pInfo.strVersion, dwChanged, PCOL_VERSION);
+	m_bHandleAccess = pInfo.bHandleAccess;
+
+	// Windows sometimes leaves the image name empty, but the path still tells it
+	if (m_strFileName.IsEmpty() && !m_strFilePath.IsEmpty())
+	{
+		m_strFileName = m_strFilePath.Mid(m_strFilePath.ReverseFind(_T('\\')) + 1);
+		dwChanged |= ColumnBit(PCOL_PROCESS);
+	}
+	return dwChanged;
+}
+
+int CProcessData::Compare(const CProcessData& pOther, int nColumn) const
+{
+	int nResult = 0;
+	switch (nColumn)
+	{
+		case PCOL_PID:
+			break;
+		case PCOL_PROCESS:
+			nResult = CompareText(m_strFileName, pOther.m_strFileName);
+			break;
+		case PCOL_PARENT_PID:
+			nResult = CompareValues(m_dwParentProcessID, pOther.m_dwParentProcessID);
+			break;
+		case PCOL_CPU_USAGE:
+			// The list shows two decimals, so equal looking values must not be ordered by what is hidden
+			nResult = CompareValues(std::lround(m_pCpuUsage.GetUsage() * 100.0), std::lround(pOther.m_pCpuUsage.GetUsage() * 100.0));
+			break;
+		case PCOL_WORKING_SET:
+			nResult = CompareValues(m_nWorkingSet, pOther.m_nWorkingSet);
+			break;
+		case PCOL_PRIVATE_BYTES:
+			nResult = CompareValues(m_nPrivateBytes, pOther.m_nPrivateBytes);
+			break;
+		case PCOL_THREADS:
+			nResult = CompareValues(m_dwThreadCount, pOther.m_dwThreadCount);
+			break;
+		case PCOL_HANDLES:
+			nResult = CompareValues(m_dwHandleCount, pOther.m_dwHandleCount);
+			break;
+		case PCOL_PRIORITY:
+			nResult = CompareValues(m_nBasePriority, pOther.m_nBasePriority);
+			break;
+		case PCOL_USER_NAME:
+			nResult = CompareText(m_strUser, pOther.m_strUser);
+			break;
+		case PCOL_PLATFORM:
+			nResult = CompareText(m_strPlatform, pOther.m_strPlatform);
+			break;
+		case PCOL_DESCRIPTION:
+			nResult = CompareText(m_strDescription, pOther.m_strDescription);
+			break;
+		case PCOL_COMPANY:
+			nResult = CompareText(m_strCompany, pOther.m_strCompany);
+			break;
+		case PCOL_VERSION:
+			nResult = CompareText(m_strVersion, pOther.m_strVersion);
+			break;
+		case PCOL_FULL_PATH:
+			nResult = CompareText(m_strFilePath, pOther.m_strFilePath);
+			break;
+		default:
+			break;
+	}
+	return (nResult != 0) ? nResult : CompareValues(m_dwProcessID, pOther.m_dwProcessID);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // CSystemSnapshot member functions
-// 
-// This class manages a snapshot of all running processes in the system.
-// It provides functionality to enumerate, update, and query process information
-// using the Windows Toolhelp API.
 //
-// THREAD SAFETY: This class is NOT thread-safe. Access should be synchronized
-// if used from multiple threads.
-//
-// PERFORMANCE: Enumerating all processes can be expensive. Use Refresh() sparingly
-// and prefer UpdateProcess() for individual process updates.
+// A single call to NtQuerySystemInformation returns every process together
+// with its times, memory counters, handle and thread counts, so no process has
+// to be opened for the values that change on every refresh.
 ///////////////////////////////////////////////////////////////////////////////
 
 /**
  * @brief Default constructor for CSystemSnapshot
+ * Prepares the buffer of the system query and the loader of the details of a process
  */
 CSystemSnapshot::CSystemSnapshot()
+	: m_arrBuffer(INITIAL_BUFFER_SIZE)
+	, m_pLoader(std::make_unique<CProcessInfoLoader>())
+	, m_nGeneration(0)
 {
 }
 
 /**
  * @brief Destructor for CSystemSnapshot
- * Cleans up all allocated process data objects
+ * The process data objects are owned by the map, so they are deleted with it
  */
 CSystemSnapshot::~CSystemSnapshot()
 {
-	VERIFY(RemoveAll());
 }
 
 /**
  * @brief Removes all process data from the snapshot
- * Deletes all CProcessData objects and clears the array
- * 
- * @note This method is called automatically by the destructor.
- * Manually calling this will invalidate all pointers to CProcessData objects.
+ * Deletes all CProcessData objects and clears the lists of the added and the removed processes
  * 
  * @warning Ensure no other code is holding pointers to process data before calling this.
- * 
- * @return true on success
  */
-bool CSystemSnapshot::RemoveAll()
+void CSystemSnapshot::RemoveAll()
 {
-	// Get the number of processes in the snapshot
-	const int nSize = (int)m_arrProcessList.GetSize();
-
-	// === ITERATE AND DELETE PROCESSES ===
-	// Iterate through all processes and delete them
-	for (int nIndex = 0; nIndex < nSize; nIndex++)
-	{
-		// Get the process data object
-		CProcessData* pProcessData = m_arrProcessList.GetAt(nIndex);
-		ASSERT(pProcessData != nullptr);
-
-		// Delete the process data object and set pointer to null
-		delete pProcessData;
-		pProcessData = nullptr;
-	}
-
-	// === CLEAR THE ARRAY ===
-	// Clear the array (removes all elements)
-	m_arrProcessList.RemoveAll();
-	return true;
-}
-
-/**
- * @brief Refreshes the system snapshot by enumerating all running processes
- * Uses CreateToolhelp32Snapshot to get current process information
- * 
- * @note This operation can be expensive as it enumerates ALL running processes.
- * Consider using UpdateProcess() for updating individual processes instead.
- * 
- * @note Requires at least PROCESS_QUERY_INFORMATION access rights.
- * Some system processes may not be accessible without elevated privileges.
- * 
- * @return true if snapshot was successfully created, false otherwise
- */
-bool CSystemSnapshot::Refresh()
-{
-	HANDLE hSnapshot = nullptr;
-	PROCESSENTRY32 pe32 = { 0 };
-
-	// === CLEAR EXISTING DATA ===
-	// Clear existing process list before refreshing
-	VERIFY(RemoveAll());
-
-	// === CREATE PROCESS SNAPSHOT ===
-	// Create a snapshot of all processes in the system using Toolhelp API
-	// TH32CS_SNAPPROCESS flag includes all processes
-	if ((hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)) != INVALID_HANDLE_VALUE)
-	{
-		// Initialize the size member before using the structure
-		pe32.dwSize = sizeof(PROCESSENTRY32);
-
-		// === GET FIRST PROCESS ===
-		// Get the first process information from the snapshot
-		if (!Process32First(hSnapshot, &pe32))
-		{
-			return false;
-		}
-
-		// === ENUMERATE ALL PROCESSES ===
-		// Iterate through all processes in the snapshot
-		do
-		{
-			// Insert each process into our internal list
-			VERIFY(InsertProcess(pe32));
-		} while (Process32Next(hSnapshot, &pe32));
-
-		// === CLEANUP ===
-		// Close the snapshot handle to free resources
-		VERIFY(CloseHandle(hSnapshot));
-	}
-	else
-	{
-		// Failed to create snapshot
-		return false;
-	}
-	return true;
-}
-
-/**
- * @brief Inserts a new process into the snapshot
- * Gathers detailed information about the process including CPU usage, memory, and version info
- * 
- * @param pe32 The PROCESSENTRY32 structure containing basic process information
- * 
- * @note OpenProcess may fail for system processes or processes running with higher privileges.
- * In such cases, basic information (PID, name) is still stored, but detailed info will be empty.
- * 
- * @note Version information extraction may fail for:
- * - Processes without version resources
- * - Native system processes
- * - Processes with inaccessible executables
- * 
- * @return Pointer to the newly created CProcessData object (always non-null)
- */
-CProcessData* CSystemSnapshot::InsertProcess(PROCESSENTRY32& pe32)
-{
-	HANDLE hProcess = nullptr;
-	PROCESS_MEMORY_COUNTERS pmc = { 0 };
-	pmc.cb = sizeof(PROCESS_MEMORY_COUNTERS);
-
-	// === CREATE PROCESS DATA OBJECT ===
-	// Create new process data object and add it to the list
-	CProcessData* pProcessData = new CProcessData();
-	m_arrProcessList.Add(pProcessData);
-
-	// === SET BASIC INFORMATION ===
-	// Set basic process information from PROCESSENTRY32 structure
-	pProcessData->SetProcessID(pe32.th32ProcessID);
-	pProcessData->SetParentProcessID(pe32.th32ParentProcessID);
-	pProcessData->SetFileName(pe32.szExeFile);
-
-	// === OPEN PROCESS FOR DETAILED INFORMATION ===
-	// Open process handle with query and read permissions
-	// PROCESS_QUERY_INFORMATION: Required to get process info
-	// PROCESS_VM_READ: Required to read process memory information
-	// Note: OpenProcess may fail for system/protected processes - this is expected
-	if ((hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pe32.th32ProcessID)) != nullptr)
-	{
-		// === GET CPU USAGE ===
-		// Initialize CPU usage monitoring for this process
-		// Note: First call may return 0% as baseline is established
-		pProcessData->m_pCpuUsage.SetProcessID(pe32.th32ProcessID);
-		// Get current CPU usage percentage
-		pProcessData->SetProcessorUsage(pProcessData->m_pCpuUsage.GetUsage());
-
-		// === GET MEMORY USAGE ===
-		// Query process memory counters
-		if (GetProcessMemoryInfo(hProcess, &pmc, pmc.cb))
-		{
-			// Store the working set size (physical memory used)
-			// Note: This is the current physical RAM usage, not virtual memory
-			pProcessData->SetMemoryUsage((DWORD)pmc.WorkingSetSize);
-		}
-
-		// === GET EXECUTABLE PATH AND VERSION INFO ===
-		// Get full path to the executable
-		TCHAR lpszFullPath[MAX_PATH] = { 0 };
-		if (GetModuleFileNameEx(hProcess, nullptr, lpszFullPath, MAX_PATH))
-		{
-			// Store the full file path
-			pProcessData->SetFilePath(lpszFullPath);
-
-			// === EXTRACT VERSION INFORMATION ===
-			// Extract version information from the executable file
-			// Note: This may fail for system processes or files without version resources
-			CVersionInfo pVersionInfo;
-			if (pVersionInfo.Load(lpszFullPath))
-			{
-				// Store file description (e.g., "Task Manager")
-				pProcessData->SetDescription(pVersionInfo.GetFileDescription().c_str());
-				// Store company name (e.g., "Microsoft Corporation")
-				pProcessData->SetCompany(pVersionInfo.GetCompanyName().c_str());
-				// Store version string (e.g., "10.0.19041.1")
-				pProcessData->SetVersion(pVersionInfo.GetFileVersionAsString().c_str());
-			}
-		}
-
-		// === CLEANUP ===
-		// Close the process handle to free resources
-		VERIFY(CloseHandle(hProcess));
-	}
-	return pProcessData;
-}
-
-/**
- * @brief Updates CPU and memory usage for an existing process
- * 
- * @param dwProcessID The process identifier to update
- * 
- * @note This method is more efficient than Refresh() when updating a single process.
- * 
- * @note Returns nullptr if:
- * - Process not found in the snapshot (may have terminated)
- * - Process handle cannot be opened (insufficient privileges)
- * 
- * @return Pointer to the updated CProcessData object, or nullptr if process not found
- */
-CProcessData* CSystemSnapshot::UpdateProcess(DWORD dwProcessID)
-{
-	HANDLE hProcess = nullptr;
-	PROCESS_MEMORY_COUNTERS pmc = { 0 };
-	pmc.cb = sizeof(PROCESS_MEMORY_COUNTERS);
-
-	// === FIND EXISTING PROCESS ===
-	// Find the process in the current snapshot
-	CProcessData* pProcessData = GetProcessID(dwProcessID);
-	if (pProcessData != nullptr)
-	{
-		// === OPEN PROCESS FOR UPDATES ===
-		// Open process handle to query updated information
-		if ((hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, dwProcessID)) != nullptr)
-		{
-			// === UPDATE CPU USAGE ===
-			// Query and update current CPU usage
-			pProcessData->SetProcessorUsage(pProcessData->m_pCpuUsage.GetUsage());
-
-			// === UPDATE MEMORY USAGE ===
-			// Query and update current memory usage
-			if (GetProcessMemoryInfo(hProcess, &pmc, pmc.cb))
-			{
-				pProcessData->SetMemoryUsage((DWORD)pmc.WorkingSetSize);
-			}
-
-			// === CLEANUP ===
-			// Close the process handle
-			VERIFY(CloseHandle(hProcess));
-		}
-		return pProcessData;
-	}
-	// Process not found in snapshot
-	return nullptr;
-}
-
-/**
- * @brief Removes a process from the snapshot
- * 
- * @param dwProcessID The process identifier to remove
- * 
- * @note This should be called when a process terminates to keep the snapshot current.
- * Use this in conjunction with process monitoring to maintain an accurate list.
- * 
- * @warning The CProcessData object is deleted. Do not use any pointers to it after calling this.
- * 
- * @return true if process was found and removed, false otherwise
- */
-bool CSystemSnapshot::RemoveProcess(DWORD dwProcessID)
-{
-	// Get the number of processes in the snapshot
-	const int nSize = (int)m_arrProcessList.GetSize();
-
-	// === SEARCH FOR PROCESS ===
-	// Search for the process in the list by process ID
-	for (int nIndex = 0; nIndex < nSize; nIndex++)
-	{
-		CProcessData* pProcessData = m_arrProcessList.GetAt(nIndex);
-		ASSERT(pProcessData != nullptr);
-
-		// === REMOVE IF FOUND ===
-		// If process found, delete it and remove from array
-		if (pProcessData->GetProcessID() == dwProcessID)
-		{
-			// Delete the process data object
-			delete pProcessData;
-			pProcessData = nullptr;
-			// Remove from the array
-			m_arrProcessList.RemoveAt(nIndex);
-			return true;
-		}
-	}
-	// Process not found
-	return false;
+	m_mapProcesses.clear();
+	m_arrAdded.clear();
+	m_arrRemoved.clear();
 }
 
 /**
@@ -398,31 +752,182 @@ bool CSystemSnapshot::RemoveProcess(DWORD dwProcessID)
  * 
  * @param dwProcessID The process identifier to search for
  * 
- * @note This performs a linear search through the process list.
- * For large snapshots with frequent lookups, consider implementing
- * a map-based lookup structure for O(1) access instead of O(n).
+ * @note The processes are kept in a hash map, so the lookup does not depend on how many
+ * processes there are.
  * 
  * @return Pointer to the CProcessData object if found, nullptr otherwise
  */
-CProcessData* CSystemSnapshot::GetProcessID(DWORD dwProcessID)
+CProcessData* CSystemSnapshot::GetProcessID(DWORD dwProcessID) const
 {
-	// Get the number of processes in the snapshot
-	const int nSize = (int)m_arrProcessList.GetSize();
+	const auto it = m_mapProcesses.find(dwProcessID);
+	return (it != m_mapProcesses.end()) ? it->second.get() : nullptr;
+}
 
-	// === SEARCH FOR PROCESS ===
-	// Search for the process in the list by process ID
-	for (int nIndex = 0; nIndex < nSize; nIndex++)
+/**
+ * @brief Refreshes the system snapshot with a single NtQuerySystemInformation call
+ * 
+ * The call returns every process with its times, memory counters, handle count and
+ * thread count, so no process has to be opened for the values that change at each refresh.
+ * The new and the ended processes are listed by GetAdded() and GetRemoved() until the next
+ * refresh, and the values that changed are marked in each CProcessData.
+ * 
+ * @note The path, user, platform and version information of a process are read once, when the
+ * process is first seen (ReloadStaticInfo() reads them again for the processes that could not
+ * be opened). When Windows refuses to open a process, what can be found without a process
+ * handle, like the path of its image, is used instead.
+ * 
+ * @return true if the snapshot was refreshed, false otherwise
+ */
+bool CSystemSnapshot::Refresh()
+{
+	// Whoever shows the processes must not see the changes of the previous refresh again if this one fails
+	m_arrAdded.clear();
+	m_arrRemoved.clear();
+
+	const PFN_NT_QUERY_SYSTEM_INFORMATION pQuery = GetQuerySystemInformation();
+	if (pQuery == nullptr)
 	{
-		CProcessData* pProcessData = m_arrProcessList.GetAt(nIndex);
-		ASSERT(pProcessData != nullptr);
+		return false;
+	}
 
-		// === RETURN IF FOUND ===
-		// Return the process data if process ID matches
-		if (pProcessData->GetProcessID() == dwProcessID)
+	// New processes can appear between two calls, so the buffer grows with some slack
+	ULONG nLength = 0;
+	NT_STATUS nStatus = NT_STATUS_INFO_LENGTH_MISMATCH;
+	for (int nAttempt = 0; (nAttempt < MAX_QUERY_ATTEMPTS) && (nStatus == NT_STATUS_INFO_LENGTH_MISMATCH); ++nAttempt)
+	{
+		nStatus = pQuery(NT_SYSTEM_PROCESS_INFORMATION_CLASS, m_arrBuffer.data(), static_cast<ULONG>(m_arrBuffer.size()), &nLength);
+		if (nStatus == NT_STATUS_INFO_LENGTH_MISMATCH)
 		{
-			return pProcessData;
+			m_arrBuffer.resize(std::max<SIZE_T>(m_arrBuffer.size(), nLength) + BUFFER_SLACK);
 		}
 	}
-	// Process not found
-	return nullptr;
+
+	const SIZE_T nValid = std::min<SIZE_T>(nLength, m_arrBuffer.size());
+	if ((nStatus < 0) || (nValid < sizeof(NT_SYSTEM_PROCESS_INFORMATION)))
+	{
+		return false;
+	}
+
+	++m_nGeneration;
+
+	ULONGLONG nSystemTime = 0;
+	FILETIME ftIdle = {};
+	FILETIME ftKernel = {};
+	FILETIME ftUser = {};
+	if (::GetSystemTimes(&ftIdle, &ftKernel, &ftUser))
+	{
+		// The kernel time already includes the idle time, so this is the capacity of all processors
+		nSystemTime = ToQuad(ftKernel) + ToQuad(ftUser);
+	}
+
+	// Each process is followed by its threads, so only the fixed part of an entry is guaranteed to be there
+	const BYTE* pBegin = m_arrBuffer.data();
+	SIZE_T nOffset = 0;
+	while (nOffset + sizeof(NT_SYSTEM_PROCESS_INFORMATION) <= nValid)
+	{
+		const NT_SYSTEM_PROCESS_INFORMATION& pEntry = *reinterpret_cast<const NT_SYSTEM_PROCESS_INFORMATION*>(pBegin + nOffset);
+		ApplyEntry(pEntry, pBegin, nValid, nSystemTime);
+		if (pEntry.NextEntryOffset < sizeof(NT_SYSTEM_PROCESS_INFORMATION))
+		{
+			break;
+		}
+		nOffset += pEntry.NextEntryOffset;
+	}
+
+	// What was not seen this time has ended
+	for (auto it = m_mapProcesses.begin(); it != m_mapProcesses.end();)
+	{
+		if (it->second->m_nGeneration != m_nGeneration)
+		{
+			m_arrRemoved.push_back(it->first);
+			it = m_mapProcesses.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+	return true;
+}
+
+// Creates the process of an entry of the system query, or updates it, and marks the columns that changed
+void CSystemSnapshot::ApplyEntry(const NT_SYSTEM_PROCESS_INFORMATION& pEntry, const BYTE* pBegin, SIZE_T nValid, ULONGLONG nSystemTime)
+{
+	const DWORD dwProcessID = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(pEntry.UniqueProcessId));
+	const ULONGLONG nCreateTime = static_cast<ULONGLONG>(pEntry.CreateTime.QuadPart);
+
+	auto it = m_mapProcesses.find(dwProcessID);
+	if ((it != m_mapProcesses.end()) && (it->second->m_nCreateTime != nCreateTime))
+	{
+		// The process ended and Windows gave its identifier to a new one
+		m_arrRemoved.push_back(dwProcessID);
+		m_mapProcesses.erase(it);
+		it = m_mapProcesses.end();
+	}
+
+	const bool bNew = (it == m_mapProcesses.end());
+	if (bNew)
+	{
+		auto pProcessData = std::make_unique<CProcessData>();
+		pProcessData->m_dwProcessID = dwProcessID;
+		pProcessData->m_nCreateTime = nCreateTime;
+		pProcessData->m_strFileName = ReadImageName(pEntry, pBegin, nValid);
+		if ((dwProcessID == 0) && pProcessData->m_strFileName.IsEmpty())
+		{
+			pProcessData->m_strFileName = _T("System Idle Process");
+		}
+		it = m_mapProcesses.emplace(dwProcessID, std::move(pProcessData)).first;
+		m_arrAdded.push_back(dwProcessID);
+	}
+
+	CProcessData& pData = *it->second;
+	pData.m_nGeneration = m_nGeneration;
+
+	DWORD dwChanged = 0;
+	UpdateValue(pData.m_dwParentProcessID, static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(pEntry.InheritedFromUniqueProcessId)), dwChanged, PCOL_PARENT_PID);
+	UpdateValue(pData.m_nBasePriority, pEntry.BasePriority, dwChanged, PCOL_PRIORITY);
+	UpdateValue(pData.m_dwThreadCount, pEntry.NumberOfThreads, dwChanged, PCOL_THREADS);
+	UpdateValue(pData.m_dwHandleCount, pEntry.HandleCount, dwChanged, PCOL_HANDLES);
+	UpdateValue(pData.m_nWorkingSet, static_cast<ULONGLONG>(pEntry.WorkingSetSize), dwChanged, PCOL_WORKING_SET);
+	UpdateValue(pData.m_nPrivateBytes, static_cast<ULONGLONG>(pEntry.PrivatePageCount), dwChanged, PCOL_PRIVATE_BYTES);
+
+	if (nSystemTime != 0)
+	{
+		const long nBefore = std::lround(pData.m_pCpuUsage.GetUsage() * 100.0);
+		const ULONGLONG nProcessTime = static_cast<ULONGLONG>(pEntry.KernelTime.QuadPart + pEntry.UserTime.QuadPart);
+		const long nAfter = std::lround(pData.m_pCpuUsage.Sample(nProcessTime, nSystemTime) * 100.0);
+		if (nBefore != nAfter)
+		{
+			dwChanged |= ColumnBit(PCOL_CPU_USAGE);
+		}
+	}
+
+	if (bNew)
+	{
+		CProcessStaticInfo pInfo;
+		m_pLoader->Load(dwProcessID, pInfo);
+		pData.ApplyStaticInfo(pInfo);
+		dwChanged = PCOL_ALL;
+	}
+	pData.m_dwChanged |= dwChanged;
+}
+
+// Reads again the details of the processes that could not be opened, for example after the elevated mode was turned on
+void CSystemSnapshot::ReloadStaticInfo()
+{
+	for (auto& pItem : m_mapProcesses)
+	{
+		CProcessData& pData = *pItem.second;
+		if (pData.m_bHandleAccess || (pData.m_dwProcessID == 0))
+		{
+			continue;
+		}
+
+		CProcessStaticInfo pInfo;
+		m_pLoader->Load(pData.m_dwProcessID, pInfo);
+		if (pInfo.bHandleAccess)
+		{
+			pData.m_dwChanged |= pData.ApplyStaticInfo(pInfo);
+		}
+	}
 }

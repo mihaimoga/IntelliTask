@@ -17,6 +17,17 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #include "ProcessList.h"
 
+// CSortHeaderCtrl
+
+// The list view does not pass the right click on its header to the parent window, so it is forwarded from here
+class CSortHeaderCtrl : public CMFCHeaderCtrl
+{
+protected:
+	afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
+
+	DECLARE_MESSAGE_MAP()
+};
+
 // CSortListCtrl
 
 class CSortListCtrl : public CMFCListCtrl
@@ -27,12 +38,23 @@ public:
 	CSortListCtrl();
 	virtual ~CSortListCtrl();
 
+public:
+	virtual CMFCHeaderCtrl& GetHeaderCtrl() { return m_wndSortHeader; }
+
+	// Orders the rows again by the current sort column, after the values of some rows changed
+	void Resort();
+
 protected:
 	virtual int OnCompareItems(LPARAM lParam1, LPARAM lParam2, int iColumn);
 
 public:
 	CSystemSnapshot* m_pSystemSnapshot;
 
+	// The process column (ProcessColumn) shown at each column index, kept up to date by the view
+	std::vector<int> m_arrColumnIDs;
+
 protected:
+	CSortHeaderCtrl m_wndSortHeader;
+
 	DECLARE_MESSAGE_MAP()
 };

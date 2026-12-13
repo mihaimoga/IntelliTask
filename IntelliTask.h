@@ -42,7 +42,15 @@ public:
 	virtual int ExitInstance();
 
 // Implementation
-	bool EnableFullAccess();
+	static bool IsElevated();
+	bool IsElevatedMode() const { return m_bElevatedMode; }
+	bool SetElevatedMode(bool bEnable);
+	DWORD RestartElevated();
+
+protected:
+	bool EnableDebugPrivilege(bool bEnable);
+
+	bool m_bElevatedMode{ false };
 
 public:
 	virtual void PreLoadState();

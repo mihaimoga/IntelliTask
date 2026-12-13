@@ -17,6 +17,47 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #include "CpuUsage.h"
 
+// Columns of the process list, in the order in which the view shows them
+enum ProcessColumn
+{
+	PCOL_PID,
+	PCOL_PROCESS,
+	PCOL_PARENT_PID,
+	PCOL_CPU_USAGE,
+	PCOL_WORKING_SET,
+	PCOL_PRIVATE_BYTES,
+	PCOL_THREADS,
+	PCOL_HANDLES,
+	PCOL_PRIORITY,
+	PCOL_USER_NAME,
+	PCOL_PLATFORM,
+	PCOL_DESCRIPTION,
+	PCOL_COMPANY,
+	PCOL_VERSION,
+	PCOL_FULL_PATH,
+	PCOL_COUNT
+};
+
+// One bit per column, used to tell which cells of a process changed
+constexpr DWORD ColumnBit(int nColumn)
+{
+	return 1UL << nColumn;
+}
+
+constexpr DWORD PCOL_ALL = (1UL << PCOL_COUNT) - 1;
+
+// Values read once per process; a string stays empty when Windows refuses to tell it
+struct CProcessStaticInfo
+{
+	CString strFilePath;
+	CString strUser;
+	CString strPlatform;
+	CString strDescription;
+	CString strCompany;
+	CString strVersion;
+	bool bHandleAccess = false;
+};
+
 ///////////////////////////////////////////////////////////////////////////////
 // CProcessData command target
 ///////////////////////////////////////////////////////////////////////////////
@@ -25,51 +66,69 @@ class CProcessData : public CObject
 {
 protected:
 	DECLARE_DYNAMIC(CProcessData)
-	
+	friend class CSystemSnapshot;
+
 public:
 	CProcessData();
-	CProcessData(DWORD dwProcessID, DWORD dwParentProcessID, DWORD dwPriority, DOUBLE cpuUsage, DWORD memUsage,
-		CString strFileName, CString strFilePath, CString strDescription, CString strCompany, CString strVersion);
 	virtual ~CProcessData();
 
 public:
-	DWORD GetProcessID() { return m_dwProcessID; }
-	void SetProcessID(DWORD dwProcessID) { m_dwProcessID = dwProcessID; }
-	DWORD GetParentProcessID() { return m_dwParentProcessID; }
-	void SetParentProcessID(DWORD dwParentProcessID) { m_dwParentProcessID = dwParentProcessID; }
-	DWORD GetPriority() { return m_dwPriority; }
-	void SetPriority(DWORD dwPriority) { m_dwPriority = dwPriority; }
-	DOUBLE GetProcessorUsage() { return m_cpuUsage; }
-	void SetProcessorUsage(DOUBLE cpuUsage) { m_cpuUsage = cpuUsage; }
-	DWORD GetMemoryUsage() { return m_memUsage; }
-	void SetMemoryUsage(DWORD memUsage) { m_memUsage = memUsage; }
-	CString GetFileName() { return m_strFileName; }
-	void SetFileName(CString strFileName) { m_strFileName = strFileName; }
-	CString GetFilePath() { return m_strFilePath; }
-	void SetFilePath(CString strFilePath) { m_strFilePath = strFilePath; }
-	CString GetDescription() { return m_strDescription; }
-	void SetDescription(CString strDescription) { m_strDescription = strDescription; }
-	CString GetCompany() { return m_strCompany; }
-	void SetCompany(CString strCompany) { m_strCompany = strCompany; }
-	CString GetVersion() { return m_strVersion; }
-	void SetVersion(CString strVersion) { m_strVersion = strVersion; }
+	DWORD GetProcessID() const { return m_dwProcessID; }
+	DWORD GetParentProcessID() const { return m_dwParentProcessID; }
+	DOUBLE GetProcessorUsage() const { return m_pCpuUsage.GetUsage(); }
+	ULONGLONG GetWorkingSet() const { return m_nWorkingSet; }
+	ULONGLONG GetPrivateBytes() const { return m_nPrivateBytes; }
+	DWORD GetThreadCount() const { return m_dwThreadCount; }
+	DWORD GetHandleCount() const { return m_dwHandleCount; }
+	LONG GetBasePriority() const { return m_nBasePriority; }
+	CString GetPriorityText() const;
+	const CString& GetFileName() const { return m_strFileName; }
+	const CString& GetFilePath() const { return m_strFilePath; }
+	const CString& GetUser() const { return m_strUser; }
+	const CString& GetPlatform() const { return m_strPlatform; }
+	const CString& GetDescription() const { return m_strDescription; }
+	const CString& GetCompany() const { return m_strCompany; }
+	const CString& GetVersion() const { return m_strVersion; }
 
-public:
-	CpuUsage m_pCpuUsage;
+	// True when the process could be opened, so its details come from the process itself
+	bool HasHandleAccess() const { return m_bHandleAccess; }
+
+	// The snapshot adds the columns that changed since the last refresh; whoever shows them clears the bits
+	DWORD GetChanged() const { return m_dwChanged; }
+	void ClearChanged() { m_dwChanged = 0; }
+
+	// Returns a negative number, zero or a positive number, like strcmp; ties are broken by process identifier
+	int Compare(const CProcessData& pOther, int nColumn) const;
+
+protected:
+	DWORD ApplyStaticInfo(const CProcessStaticInfo& pInfo);
+
 protected:
 	DWORD m_dwProcessID;
 	DWORD m_dwParentProcessID;
-	DWORD m_dwPriority;
-	DOUBLE m_cpuUsage;
-	DWORD m_memUsage;
+	LONG m_nBasePriority;
+	DWORD m_dwThreadCount;
+	DWORD m_dwHandleCount;
+	ULONGLONG m_nWorkingSet;
+	ULONGLONG m_nPrivateBytes;
+	ULONGLONG m_nCreateTime;
+	CpuUsage m_pCpuUsage;
 	CString m_strFileName;
 	CString m_strFilePath;
+	CString m_strUser;
+	CString m_strPlatform;
 	CString m_strDescription;
 	CString m_strCompany;
 	CString m_strVersion;
+	bool m_bHandleAccess;
+	DWORD m_dwChanged;
+	ULONG m_nGeneration;
 };
 
-typedef CArray<CProcessData*> CProcessList;
+typedef std::unordered_map<DWORD, std::unique_ptr<CProcessData>> CProcessMap;
+
+struct NT_SYSTEM_PROCESS_INFORMATION;
+class CProcessInfoLoader;
 
 ///////////////////////////////////////////////////////////////////////////////
 // CSystemSnapshot command target
@@ -79,22 +138,35 @@ class CSystemSnapshot : public CObject
 {
 protected:
 	DECLARE_DYNAMIC(CSystemSnapshot)
-	
+
 public:
 	CSystemSnapshot();
 	virtual ~CSystemSnapshot();
 
 public:
-	bool RemoveAll();
-	int GetSize() { return (int)m_arrProcessList.GetSize(); }
-	CProcessData* GetAt(int nIndex) { return m_arrProcessList.GetAt(nIndex); }
+	void RemoveAll();
+	int GetSize() const { return static_cast<int>(m_mapProcesses.size()); }
+	const CProcessMap& GetProcesses() const { return m_mapProcesses; }
+	CProcessData* GetProcessID(DWORD dwProcessID) const;
 
+	// Reads all the processes with a single query; keeps the previous data and returns false if Windows fails
 	bool Refresh();
-	CProcessData* InsertProcess(PROCESSENTRY32& pe32);
-	CProcessData* UpdateProcess(DWORD dwProcessID);
-	bool RemoveProcess(DWORD dwProcessID);
-	CProcessData* GetProcessID(DWORD dwProcessID);
+
+	// The processes that appeared or disappeared during the last Refresh
+	const std::vector<DWORD>& GetAdded() const { return m_arrAdded; }
+	const std::vector<DWORD>& GetRemoved() const { return m_arrRemoved; }
+
+	// Reads again the details of the processes that could not be opened before, for example after the debug privilege was enabled
+	void ReloadStaticInfo();
 
 protected:
-	CProcessList m_arrProcessList;
+	void ApplyEntry(const NT_SYSTEM_PROCESS_INFORMATION& pEntry, const BYTE* pBegin, SIZE_T nValid, ULONGLONG nSystemTime);
+
+protected:
+	CProcessMap m_mapProcesses;
+	std::vector<DWORD> m_arrAdded;
+	std::vector<DWORD> m_arrRemoved;
+	std::vector<BYTE> m_arrBuffer;
+	std::unique_ptr<CProcessInfoLoader> m_pLoader;
+	ULONG m_nGeneration;
 };

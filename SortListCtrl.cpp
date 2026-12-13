@@ -20,6 +20,23 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #include "IntelliTask.h"
 #include "SortListCtrl.h"
 
+// CSortHeaderCtrl
+
+BEGIN_MESSAGE_MAP(CSortHeaderCtrl, CMFCHeaderCtrl)
+	ON_WM_CONTEXTMENU()
+END_MESSAGE_MAP()
+
+void CSortHeaderCtrl::OnContextMenu(CWnd* /*pWnd*/, CPoint point)
+{
+	// The header belongs to the list, and the list belongs to the view
+	CWnd* pList = GetParent();
+	CWnd* pView = (pList != nullptr) ? pList->GetParent() : nullptr;
+	if (pView != nullptr)
+	{
+		pView->SendMessage(WM_CONTEXTMENU, reinterpret_cast<WPARAM>(m_hWnd), MAKELPARAM(point.x, point.y));
+	}
+}
+
 // CSortListCtrl
 
 IMPLEMENT_DYNAMIC(CSortListCtrl, CMFCListCtrl)
@@ -38,150 +55,31 @@ END_MESSAGE_MAP()
 
 // CSortListCtrl message handlers
 
+void CSortListCtrl::Resort()
+{
+	SortItems(CompareProc, reinterpret_cast<DWORD_PTR>(this));
+}
+
 int CSortListCtrl::OnCompareItems(LPARAM lParam1, LPARAM lParam2, int iColumn)
 {
-	if ((-1 == iColumn) || (1 == iColumn))
+	if (m_pSystemSnapshot == nullptr)
 	{
-		if (m_pSystemSnapshot != nullptr)
-		{
-			CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-			CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-			if ((pParam1 != nullptr) && (pParam2 != nullptr))
-			{
-				CString strFileName1 = pParam1->GetFileName();
-				CString strFileName2 = pParam2->GetFileName();
-				const int nRetVal = strFileName1.CompareNoCase(strFileName2);
-				if (nRetVal == 0)
-				{
-					return (pParam1->GetProcessID() - pParam2->GetProcessID());
-				}
-				else
-				{
-					return nRetVal;
-				}
-			}
-		}
+		return 0;
 	}
-	else
+
+	// The item data of a row is the identifier of its process
+	const CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID(static_cast<DWORD>(lParam1));
+	const CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID(static_cast<DWORD>(lParam2));
+	if ((pParam1 == nullptr) || (pParam2 == nullptr))
 	{
-		if (0 == iColumn)
-		{
-			if (m_pSystemSnapshot != nullptr)
-			{
-				CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-				CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-				if ((pParam1 != nullptr) && (pParam2 != nullptr))
-				{
-					return (pParam1->GetProcessID() - pParam2->GetProcessID());
-				}
-			}
-		}
-		else
-		{
-			if (2 == iColumn)
-			{
-				if (m_pSystemSnapshot != nullptr)
-				{
-					CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-					CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-					if ((pParam1 != nullptr) && (pParam2 != nullptr))
-					{
-						// return (int)(pParam1->GetProcessorUsage() - pParam2->GetProcessorUsage());
-						return (pParam1->GetProcessorUsage() < pParam2->GetProcessorUsage()) ? -1 : 1;
-					}
-				}
-			}
-			else
-			{
-				if (3 == iColumn)
-				{
-					if (m_pSystemSnapshot != nullptr)
-					{
-						CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-						CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-						if ((pParam1 != nullptr) && (pParam2 != nullptr))
-						{
-							return (pParam1->GetMemoryUsage() - pParam2->GetMemoryUsage());
-						}
-					}
-				}
-				else
-				{
-					if (4 == iColumn)
-					{
-						if (m_pSystemSnapshot != nullptr)
-						{
-							CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-							CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-							if ((pParam1 != nullptr) && (pParam2 != nullptr))
-							{
-								CString strDescription1 = pParam1->GetDescription();
-								CString strDescription2 = pParam2->GetDescription();
-								const int nRetVal = strDescription1.CompareNoCase(strDescription2);
-								if (nRetVal == 0)
-								{
-									return (pParam1->GetProcessID() - pParam2->GetProcessID());
-								}
-								else
-								{
-									return nRetVal;
-								}
-							}
-						}
-					}
-					else
-					{
-						if (5 == iColumn)
-						{
-							if (m_pSystemSnapshot != nullptr)
-							{
-								CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-								CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-								if ((pParam1 != nullptr) && (pParam2 != nullptr))
-								{
-									CString strCompany1 = pParam1->GetCompany();
-									CString strCompany2 = pParam2->GetCompany();
-									const int nRetVal = strCompany1.CompareNoCase(strCompany2);
-									if (nRetVal == 0)
-									{
-										return (pParam1->GetProcessID() - pParam2->GetProcessID());
-									}
-									else
-									{
-										return nRetVal;
-									}
-								}
-							}
-						}
-						else
-						{
-							if (6 == iColumn)
-							{
-								if (m_pSystemSnapshot != nullptr)
-								{
-									CProcessData* pParam1 = m_pSystemSnapshot->GetProcessID((DWORD)lParam1);
-									CProcessData* pParam2 = m_pSystemSnapshot->GetProcessID((DWORD)lParam2);
-									if ((pParam1 != nullptr) && (pParam2 != nullptr))
-									{
-										CString strVersion1 = pParam1->GetVersion();
-										CString strVersion2 = pParam2->GetVersion();
-										const int nRetVal = strVersion1.CompareNoCase(strVersion2);
-										if (nRetVal == 0)
-										{
-											return (pParam1->GetProcessID() - pParam2->GetProcessID());
-										}
-										else
-										{
-											return nRetVal;
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
+		return 0;
 	}
-	return 0;
+
+	// Without a sort column (-1) the rows are ordered by process name
+	int nColumnID = PCOL_PROCESS;
+	if ((iColumn >= 0) && (iColumn < static_cast<int>(m_arrColumnIDs.size())))
+	{
+		nColumnID = m_arrColumnIDs[iColumn];
+	}
+	return pParam1->Compare(*pParam2, nColumnID);
 }

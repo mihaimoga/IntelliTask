@@ -70,6 +70,8 @@ protected:
 	afx_msg void OnUpdateProperties(CCmdUI *pCmdUI);
 	afx_msg void OnKillProcess();
 	afx_msg void OnUpdateKillProcess(CCmdUI *pCmdUI);
+	afx_msg void OnElevatedMode();
+	afx_msg void OnUpdateElevatedMode(CCmdUI *pCmdUI);
 	afx_msg void OnDevices();
 	afx_msg void OnPrograms();
 	afx_msg void OnTwitter();

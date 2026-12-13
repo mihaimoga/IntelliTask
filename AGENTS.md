@@ -22,14 +22,14 @@ This document provides essential context, architectural details, build instructi
 ### IntelliTask Core Modules
 
 - **Application Entry & Lifecycle**:
-  - `IntelliTask.h` / `IntelliTask.cpp` (`CIntelliTaskApp`): Application class handling initialization, single-instance enforcement (`CInstanceChecker`), privilege elevation (`EnableFullAccess`), and state management.
-  - `MainFrame.h` / `MainFrame.cpp` (`CMainFrame`): Main application frame window hosting MFC ribbon / toolbars, status bars, and view routing.
+  - `IntelliTask.h` / `IntelliTask.cpp` (`CIntelliTaskApp`): Application class handling initialization, single-instance enforcement (`CInstanceChecker`), the optional elevated mode (`IsElevated`, `SetElevatedMode`, `RestartElevated`, `EnableDebugPrivilege` and the `/elevated` switch), and state management.
+  - `MainFrame.h` / `MainFrame.cpp` (`CMainFrame`): Main application frame window hosting MFC ribbon / toolbars, status bars, view routing, and the Properties, Kill process and Elevated mode commands.
   - `stdafx.h` / `stdafx.cpp`: Precompiled header containing Windows, MFC, and WIL headers.
 
 - **Process & Performance Monitoring**:
-  - `ProcessView.h` / `ProcessView.cpp` (`CProcessView`): Main view displaying running processes with periodic refresh timers.
-  - `ProcessList.h` / `ProcessList.cpp` (`CProcessList`): Process snapshot enumeration, status retrieval, process termination, and metadata collection.
-  - `CpuUsage.h` / `CpuUsage.cpp` (`CCpuUsage`): CPU usage calculation across processor cores.
+  - `ProcessView.h` / `ProcessView.cpp` (`CProcessView`): Main view displaying running processes with a periodic refresh timer. It owns the column table (fifteen columns, `ProcessColumn`), the right-click menu of the column header (show or hide a column, **Reset Columns**), the saved column choice and widths, and an incremental refresh that writes only the changed cells and keeps the selection on the same process ID.
+  - `ProcessList.h` / `ProcessList.cpp` (`CProcessData`, `CSystemSnapshot`): The process data model. `CSystemSnapshot` takes one `NtQuerySystemInformation(SystemProcessInformation)` snapshot per refresh, without opening any process (PID, parent PID, threads, handles, base priority, times, 64-bit working set and private bytes), and keeps the processes in a map by PID. The details that do not change (full path from `QueryFullProcessImageName` with `PROCESS_QUERY_LIMITED_INFORMATION`, or from `SystemProcessIdInformation` when the process cannot be opened; user name; 32/64-bit; description, company and version from a per-file cache) are read once for each process, and read again for the processes that could not be opened only when the elevated mode changes. `CProcessData` marks the columns that changed in a bit mask.
+  - `CpuUsage.h` / `CpuUsage.cpp` (`CpuUsage`): CPU usage of one process from the process and system times of the snapshot, without a process handle.
 
 - **Dialogs & Tools**:
   - `EnumDevicesDlg.h` / `EnumDevicesDlg.cpp` (`CEnumDevicesDlg`): Local hardware device manager enumeration, with a search box and copy/save of the details of the selected device.
@@ -39,13 +39,21 @@ This document provides essential context, architectural details, build instructi
 
 - **UI Helpers & Utilities**:
   - `MFCListView.h` / `MFCListView.cpp` (`CMFCListView`): Base list view extension.
-  - `SortListCtrl.h` / `SortListCtrl.cpp` (`CSortListCtrl`): Column sorting support for list controls.
+  - `SortListCtrl.h` / `SortListCtrl.cpp` (`CSortListCtrl`, `CSortHeaderCtrl`): Column sorting support for list controls, driven by the column table of the process view and `CProcessData::Compare`. `CSortHeaderCtrl` forwards the right click on the header to the view, because the list view control does not.
   - `WndResizer.h` / `WndResizer.cpp` (`CWndResizer`): Layout resizing helper for MFC dialogs.
   - `HLinkCtrl.h` / `HLinkCtrl.cpp` (`CHLinkCtrl`): Hyperlink control helper.
   - `VersionInfo.h` / `VersionInfo.cpp` (`CVersionInfo`): Version resource extraction helper.
   - `TextTools.h` / `TextTools.cpp`: Text helpers shared by the Installed Programs and Device Manager dialogs (search matching, CSV quoting, clipboard copy, UTF-8 file saving, registry string reading).
   - `Dtwinver.h` / `Dtwinver.cpp`: Windows OS version detection.
   - `sinstance.h` / `sinstance.cpp` (`CInstanceChecker`): Single-instance application detection.
+
+### Process List Notes
+
+- **Settings** are stored with `theApp.GetInt` / `WriteInt` under `HKEY_CURRENT_USER\Software\Mihai Moga\IntelliTask\Workspace`: `Columns` (bit mask of the shown columns, in the order of `ProcessColumn`, default `0x381B`), one width value per column (`ProcessID`, `ProcessName`, `ParentProcessID`, `CPU_Usage`, `MEM_Usage` for the Working Set, `PrivateBytes`, `Threads`, `Handles`, `Priority`, `UserName`, `Platform`, `Description`, `Company`, `Version`, `FullPath`) and `ElevatedMode`. The widths are written when they change, and the registry is not written at every refresh.
+- **Adding a column** takes a `ProcessColumn` value, a `CProcessData` field with its changed bit, a row in the column table of `ProcessView.cpp` (same order; a `static_assert` checks the count), a `CProcessView::GetCellText` case, a `CProcessData::Compare` case and a width define in `stdafx.h`.
+- **Memory** is 64-bit (`ULONGLONG`). A 32-bit build on 64-bit Windows gets `0xFFFFFFFF` from Windows for a process above 4 GB, and shows `>= 4 GB`.
+- **Process access**: do not open a process with `PROCESS_QUERY_INFORMATION | PROCESS_VM_READ` to read its details. The snapshot needs no handle, and the details that do not change use `PROCESS_QUERY_LIMITED_INFORMATION`. Many processes cannot be opened by a normal user with any right (167 of 266 on the test computer), and they stay in the list with the data of the snapshot.
+- **Elevated mode** enables only `SeDebugPrivilege`, and only for an elevated token (`AdjustTokenPrivileges` can succeed with `ERROR_NOT_ALL_ASSIGNED`, which counts as a failure). The restart for it uses `ShellExecuteEx` with `runas` and the `/elevated` switch, and the new instance waits in `InitInstance` for the old one to close. The file mapping of an elevated instance cannot be seen by a later instance that is not elevated, so that one opens its own window.
 
 ### Dependencies & Packages
 

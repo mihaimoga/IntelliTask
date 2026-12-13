@@ -17,32 +17,20 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #include <windows.h>
 
+// Share of the whole machine's CPU capacity used by one process between two samples.
+// The times come from the system process snapshot, so no process handle is needed.
 class CpuUsage
 {
 public:
-	CpuUsage(void);
-	DOUBLE GetUsage();
-	DWORD GetProcessID() { return m_dwProcessID; }
-	void SetProcessID(DWORD dwProcessID) { m_dwProcessID = dwProcessID; }
+	CpuUsage();
+
+	// Both times are in 100 ns units: the kernel + user time of the process and of the whole system.
+	DOUBLE Sample(ULONGLONG nProcessTime, ULONGLONG nSystemTime);
+	DOUBLE GetUsage() const { return m_nCpuUsage; }
 
 private:
-	ULONGLONG SubtractTimes(const FILETIME& ftA, const FILETIME& ftB);
-	bool EnoughTimePassed();
-	inline bool IsFirstRun() const { return (m_dwLastRun == 0); }
-
-protected:
-	DWORD m_dwProcessID;
-	//system total times
-	FILETIME m_ftPrevSysIdle;
-	FILETIME m_ftPrevSysKernel;
-	FILETIME m_ftPrevSysUser;
-	//process times
-	FILETIME m_ftPrevProcKernel;
-	FILETIME m_ftPrevProcUser;
-	// last results
+	ULONGLONG m_nPrevProcessTime;
+	ULONGLONG m_nPrevSystemTime;
 	DOUBLE m_nCpuUsage;
-	ULONGLONG m_dwLastRun;
-	int m_nProcessors;
-
-	volatile LONG m_lRunCount;
+	bool m_bPrimed;
 };

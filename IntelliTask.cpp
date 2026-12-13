@@ -27,6 +27,30 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #define new DEBUG_NEW
 #endif
 
+namespace
+{
+    constexpr LPCTSTR ELEVATED_MODE_KEY = _T("ElevatedMode");
+    constexpr LPCTSTR ELEVATED_SWITCH = _T("elevated");
+    constexpr int ELEVATED_RESTART_RETRIES = 100;
+    constexpr DWORD ELEVATED_RESTART_DELAY = 100;
+
+    // The restart that turns the elevated mode on passes /elevated to the new instance
+    class CIntelliTaskCommandLineInfo : public CCommandLineInfo
+    {
+    public:
+        virtual void ParseParam(const TCHAR* pszParam, BOOL bFlag, BOOL bLast)
+        {
+            if (bFlag && (_tcsicmp(pszParam, ELEVATED_SWITCH) == 0))
+            {
+                m_bElevated = true;
+            }
+            CCommandLineInfo::ParseParam(pszParam, bFlag, bLast);
+        }
+
+        bool m_bElevated{ false };
+    };
+}
+
 /**
  * @brief Message map for the CIntelliTaskApp class
  */
@@ -130,11 +154,20 @@ BOOL CIntelliTaskApp::InitInstance()
 
 	// === SINGLE INSTANCE CHECK ===
 	// Check for the previous instance as soon as possible
+	CIntelliTaskCommandLineInfo cmdInfo;
+	ParseCommandLine(cmdInfo);
+
+	// The restart for the elevated mode starts this instance while the previous one is still closing
+	if (cmdInfo.m_bElevated)
+	{
+		for (int nRetry = 0; (nRetry < ELEVATED_RESTART_RETRIES) && m_pInstanceChecker.PreviousInstanceRunning(); ++nRetry)
+		{
+			Sleep(ELEVATED_RESTART_DELAY);
+		}
+	}
+
 	if (m_pInstanceChecker.PreviousInstanceRunning())
 	{
-		CCommandLineInfo cmdInfo;
-		ParseCommandLine(cmdInfo);
-
 		// Notify user and activate the existing instance
 		AfxMessageBox(_T("Previous version detected, will now restore it..."), MB_OK | MB_ICONINFORMATION);
 		m_pInstanceChecker.ActivatePreviousInstance(cmdInfo.m_strFileName);
@@ -162,7 +195,12 @@ BOOL CIntelliTaskApp::InitInstance()
 	theApp.GetTooltipManager()->SetTooltipParams(AFX_TOOLTIP_TYPE_ALL,
 		RUNTIME_CLASS(CMFCToolTipCtrl), &ttParams);
 
-	// EnableFullAccess();
+	// === ELEVATED MODE ===
+	// Optional, and only possible for an elevated token. The restart switch asks for it too
+	if (cmdInfo.m_bElevated || (GetInt(ELEVATED_MODE_KEY, 0) != 0))
+	{
+		EnableDebugPrivilege(true);
+	}
 
 	// === MAIN WINDOW CREATION ===
 	// To create the main window, this code creates a new frame window
@@ -207,83 +245,120 @@ int CIntelliTaskApp::ExitInstance()
 }
 
 /**
- * @brief Enable full access privileges for the application
+ * @brief Check whether the process runs with an elevated token
  * 
- * Attempts to acquire all available system privileges including:
- * - Token creation, security, and debugging privileges
- * - System profile and driver loading privileges
- * - Backup, restore, and shutdown privileges
- * 
- * @return true if the token handle was opened successfully, false otherwise
+ * @return true for a full administrator token, false for a standard or filtered token
  */
-bool CIntelliTaskApp::EnableFullAccess()
+bool CIntelliTaskApp::IsElevated()
 {
-	HANDLE hToken = nullptr;
-
-	// === PRIVILEGE LIST ===
-	// List of privileges, all of them, he he ;)
-	// This comprehensive list includes all standard Windows privileges
-	LPCTSTR lpctszPrivileges[] = { SE_CREATE_TOKEN_NAME,
-								   SE_ASSIGNPRIMARYTOKEN_NAME,
-								   SE_LOCK_MEMORY_NAME,
-								   SE_INCREASE_QUOTA_NAME,
-								   SE_UNSOLICITED_INPUT_NAME,
-								   SE_MACHINE_ACCOUNT_NAME,
-								   SE_TCB_NAME,
-								   SE_SECURITY_NAME,
-								   SE_TAKE_OWNERSHIP_NAME,
-								   SE_LOAD_DRIVER_NAME,
-								   SE_SYSTEM_PROFILE_NAME,
-								   SE_SYSTEMTIME_NAME,
-								   SE_PROF_SINGLE_PROCESS_NAME,
-								   SE_INC_BASE_PRIORITY_NAME,
-								   SE_CREATE_PAGEFILE_NAME,
-								   SE_CREATE_PERMANENT_NAME,
-								   SE_BACKUP_NAME,
-								   SE_RESTORE_NAME,
-								   SE_SHUTDOWN_NAME,
-								   SE_DEBUG_NAME,
-								   SE_AUDIT_NAME,
-								   SE_SYSTEM_ENVIRONMENT_NAME,
-								   SE_CHANGE_NOTIFY_NAME,
-								   SE_REMOTE_SHUTDOWN_NAME,
-								   SE_UNDOCK_NAME,
-								   SE_SYNC_AGENT_NAME,
-								   SE_ENABLE_DELEGATION_NAME,
-								   SE_MANAGE_VOLUME_NAME,
-								   0 };
-
-	TOKEN_PRIVILEGES tokenPrivilege = { 0 };
-
-	// === OPEN PROCESS TOKEN ===
-	// Open the current process token with adjust and query privileges
-	if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken))
+	CHandle hToken;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &hToken.m_h))
 	{
-		// === ENABLE EACH PRIVILEGE ===
-		// Iterate through all privileges and attempt to enable them
-		for (int nIndex = 0; lpctszPrivileges[nIndex]; ++nIndex)
-		{
-			// Zero out the structure for each privilege
-			::ZeroMemory(&tokenPrivilege, sizeof(tokenPrivilege));
-
-			// Look up the LUID for this privilege
-			LookupPrivilegeValue(nullptr,
-				lpctszPrivileges[nIndex],
-				&tokenPrivilege.Privileges[0].Luid);
-
-			// Set privilege count and enable flag
-			tokenPrivilege.PrivilegeCount = 1;
-			tokenPrivilege.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
-
-			// Adjust the token privileges
-			AdjustTokenPrivileges(hToken, false, &tokenPrivilege, 0, 0, 0);
-		}// End for
-
-		// Close the token handle
-		CloseHandle(hToken);
+		return false;
 	}
 
+	TOKEN_ELEVATION tokenElevation{};
+	DWORD dwSize = 0;
+	return GetTokenInformation(hToken, TokenElevation, &tokenElevation, sizeof(tokenElevation), &dwSize) && (tokenElevation.TokenIsElevated != 0);
+}
+
+/**
+ * @brief Enable or disable the elevated mode
+ * 
+ * The elevated mode is the debug privilege, the only privilege needed to open the processes of
+ * other accounts. The choice is stored and applied again at the next start.
+ * 
+ * @param bEnable true to enable the elevated mode, false to disable it
+ * @return false if the privilege could not be enabled, which is the case for a token that is not elevated
+ */
+bool CIntelliTaskApp::SetElevatedMode(bool bEnable)
+{
+	if (!EnableDebugPrivilege(bEnable))
+	{
+		return false;
+	}
+
+	WriteInt(ELEVATED_MODE_KEY, bEnable ? 1 : 0);
 	return true;
+}
+
+/**
+ * @brief Start an elevated instance of the application
+ * 
+ * Windows asks the user to approve it. The new instance waits for this one to close,
+ * so the caller closes the main window when the function succeeds.
+ * 
+ * @return ERROR_SUCCESS if the instance was started, ERROR_CANCELLED if the user refused the
+ *         elevation, otherwise the Windows error code
+ */
+DWORD CIntelliTaskApp::RestartElevated()
+{
+	CString strPath;
+	DWORD dwLength = 0;
+	DWORD dwError = ERROR_SUCCESS;
+	for (DWORD dwSize = MAX_PATH; ; dwSize *= 2)
+	{
+		dwLength = GetModuleFileName(nullptr, strPath.GetBuffer(static_cast<int>(dwSize)), dwSize);
+		dwError = GetLastError();
+		strPath.ReleaseBuffer(static_cast<int>(dwLength));
+		if (dwLength < dwSize)
+		{
+			break;
+		}
+	}
+	if (dwLength == 0)
+	{
+		return dwError;
+	}
+
+	SHELLEXECUTEINFO sei{};
+	sei.cbSize = sizeof(sei);
+	sei.hwnd = (m_pMainWnd != nullptr) ? m_pMainWnd->GetSafeHwnd() : nullptr;
+	sei.lpVerb = _T("runas");
+	sei.lpFile = strPath;
+	sei.lpParameters = _T("/elevated");
+	sei.nShow = SW_SHOWNORMAL;
+	if (!ShellExecuteEx(&sei))
+	{
+		return GetLastError();
+	}
+
+	WriteInt(ELEVATED_MODE_KEY, 1);
+	return ERROR_SUCCESS;
+}
+
+/**
+ * @brief Enable or disable the debug privilege of the process
+ * 
+ * Windows removes the privilege from a standard or filtered token, so it can not be enabled there.
+ * 
+ * @param bEnable true to enable the privilege, false to disable it
+ * @return true if the privilege is in the requested state
+ */
+bool CIntelliTaskApp::EnableDebugPrivilege(bool bEnable)
+{
+	CHandle hToken;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken.m_h))
+	{
+		return false;
+	}
+
+	TOKEN_PRIVILEGES tokenPrivileges{};
+	tokenPrivileges.PrivilegeCount = 1;
+	tokenPrivileges.Privileges[0].Attributes = bEnable ? SE_PRIVILEGE_ENABLED : 0UL;
+	if (!LookupPrivilegeValue(nullptr, SE_DEBUG_NAME, &tokenPrivileges.Privileges[0].Luid))
+	{
+		return false;
+	}
+
+	if (!AdjustTokenPrivileges(hToken, FALSE, &tokenPrivileges, 0, nullptr, nullptr))
+	{
+		return false;
+	}
+
+	// The call also succeeds when the token does not hold the privilege, and then it reports ERROR_NOT_ALL_ASSIGNED
+	m_bElevatedMode = bEnable && (GetLastError() == ERROR_SUCCESS);
+	return !bEnable || m_bElevatedMode;
 }
 
 /**

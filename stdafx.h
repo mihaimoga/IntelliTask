@@ -88,12 +88,22 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #define DESCRIPTION_COLUMN_SIZE 120
 #define COMPANY_COLUMN_LENGTH 120
 #define VERSION_COLUMN_LENGTH 120
+#define PARENT_PID_COLUMN_LENGTH 80
+#define PRIVATE_BYTES_COLUMN_LENGTH 90
+#define THREADS_COLUMN_LENGTH 70
+#define HANDLES_COLUMN_LENGTH 70
+#define PRIORITY_COLUMN_LENGTH 100
+#define USER_NAME_COLUMN_LENGTH 160
+#define PLATFORM_COLUMN_LENGTH 70
+#define PATH_COLUMN_LENGTH 300
 
 #include <string>
 #include <sstream>
 #include <iomanip>
 #include <atlsync.h>
 #include <vector>
+#include <memory>
+#include <unordered_map>
 
 #define INSTALLER_URL _T("https://www.moga.doctor/freeware/IntelliTaskSetup.msi")
 #define APPLICATION_URL _T("https://www.moga.doctor/freeware/IntelliTask.xml")

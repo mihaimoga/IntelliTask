@@ -34,9 +34,18 @@ The portable zip edition of _IntelliTask_ can be removed by deleting the directo
 The _IntelliTask_ menu features the application's most important functions:
 
 - **Properties**: Shows file properties.
-- **Kill process**: Kills selectedd process.
+- **Kill process**: Kills the selected process. A critical system process is not ended, because that would stop Windows.
 - **Device Manager**: Shows local computer devices, with a search box and buttons to copy or save the details of the selected device.
 - **Installed Programs**: Shows computer installed programs (64-bit, 32-bit and current user) with their version, publisher, install date and size, sortable columns, a search box and a button to save the list as a CSV file.
+- **Elevated mode**: Shows more of the system processes. It needs administrator rights, so when _IntelliTask_ does not run as administrator, it offers to restart itself as administrator.
+
+## The process list
+
+The process list can show fifteen columns: **PID**, **Process**, **Parent PID**, **CPU Usage**, **Working Set**, **Private Bytes**, **Threads**, **Handles**, **Priority**, **User Name**, **Platform** (32-bit or 64-bit), **Description**, **Company**, **Version** and **Full Path**. Right-click a column title to choose the columns, or to go back to the default ones (PID, Process, CPU Usage, Working Set, Description, Company and Version). The **Process** column is always shown. The chosen columns and their widths are saved, and a click on a column title sorts the list by that column.
+
+- **Memory** is counted with 64-bit numbers, so a process that uses 4 GB or more is shown correctly. **Working Set** is the physical memory that the process uses now, and **Private Bytes** is the memory that the process has committed for itself alone. The 32-bit build of _IntelliTask_ that runs on 64-bit Windows cannot read a value above 4 GB (Windows gives it the largest 32-bit number), so it shows `>= 4 GB`; the installer installs the 64-bit build.
+- **System processes.** The CPU usage, memory, handles, threads, priority and parent PID of every process come from one system snapshot, so they are shown also for the processes that Windows does not let a normal program open. The path of a program is read with `PROCESS_QUERY_LIMITED_INFORMATION` and `QueryFullProcessImageName` (so it can be longer than `MAX_PATH`) and, for a process that cannot be opened, by asking Windows for the path of its image. The **User Name** and **Platform** of a process that cannot be opened stay empty.
+- **Elevated mode.** The command of the ribbon turns on the debug privilege (`SeDebugPrivilege`), which only an administrator has, so that _IntelliTask_ can open more of the system processes. When _IntelliTask_ does not run as administrator, it asks if it may restart as administrator (Windows then asks you to approve it). When it runs as administrator, the command turns the mode on and off, and the choice is saved for the next start as administrator. Turning the mode off keeps what was already read for the processes of the list. The restarted program is started with the `/elevated` switch, which turns the mode on at start and has no effect without administrator rights.
 
 ## Roadmap
 
@@ -45,6 +54,10 @@ This is a list of ideas for future versions of _IntelliTask_. It is a plan and n
 An idea is a theme and not a single Pull Request. Split the one you like into small issues, one feature each, and read the [Contributing Rules](https://github.com/mihaimoga/IntelliTask/blob/main/CONTRIBUTING.md) first: an enhancement needs an issue that an administrator has approved (it then has the `Accepted` label).
 
 ### 1. A richer and faster process list
+
+**Status: mostly done in version 1.35.** The choice of fifteen columns, the 64-bit memory counters with the private bytes, the cheaper refresh and the extra information for the protected processes are done. Changing and pausing the refresh interval is still open. The text below was written before this version, so it describes the process list as it was then.
+
+What the evaluation of the protected processes found, on one Windows 11 computer with about 270 processes and a user without administrator rights: `PROCESS_QUERY_LIMITED_INFORMATION` opened 99 processes, against 97 for `PROCESS_QUERY_INFORMATION | PROCESS_VM_READ`, and 167 processes (`System`, `csrss.exe`, `lsass.exe` and the like) could not be opened with any access right. So the CPU, memory, handles, threads, priority and parent PID are now taken from one system snapshot, which does not open the processes, and the path of a process that cannot be opened is asked from Windows by process ID. The effect of the elevated mode is not measured yet, because it needs a test on an account with administrator rights. With the same processes, _IntelliTask_ uses about 2.7 times less CPU than before (2.2% against 5.9% of one core).
 
 **Why.** The introduction speaks of "as many as fifteen parameters", but the process list has seven columns: PID, Process, CPU Usage, Mem Usage, Description, Company and Version. The parent process ID and the full file path are already collected, and the data model has a field for the priority, but none of them is shown. The refresh also does more work than it needs to, which does not fit a tool that wants to use as little CPU as possible.
 

@@ -21,13 +21,14 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
  * Key features:
  * - Automatic refresh every 1 second via timer
  * - Incremental updates (only changed data is updated)
- * - CPU and memory usage monitoring
+ * - CPU, memory, handle and thread monitoring, in the columns that the user chooses
  * - Process properties via double-click
- * - Persistent column widths across sessions
+ * - Persistent choice and widths of the columns across sessions
  * 
  * PERFORMANCE NOTES:
  * - Uses SetRedraw(FALSE) to batch updates and reduce flicker
  * - Employs incremental updates in OnTimer() vs full refresh in Refresh()
+ * - Takes one system snapshot per refresh and writes only the cells that changed
  * - Double buffering enabled via LVS_EX_DOUBLEBUFFER for smooth updates
  * 
  * THREAD SAFETY:
@@ -39,6 +40,70 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #include "IntelliTask.h"
 #include "ProcessView.h"
 #include "MainFrame.h"
+
+#include <algorithm>
+
+namespace
+{
+	struct CColumnDefinition
+	{
+		LPCTSTR pszTitle;
+		LPCTSTR pszKey;
+		int nFormat;
+		int nDefaultWidth;
+		bool bDefaultVisible;
+	};
+
+	// In the order of ProcessColumn. The keys of the columns that existed before are the old ones,
+	// so the widths chosen with an older version are still used.
+	constexpr CColumnDefinition g_arrColumns[] =
+	{
+		{ _T("PID"), _T("ProcessID"), LVCFMT_LEFT, PID_COLUMN_LENGTH, true },
+		{ _T("Process"), _T("ProcessName"), LVCFMT_LEFT, PROCESS_COLUMN_LENGTH, true },
+		{ _T("Parent PID"), _T("ParentProcessID"), LVCFMT_LEFT, PARENT_PID_COLUMN_LENGTH, false },
+		{ _T("CPU Usage"), _T("CPU_Usage"), LVCFMT_CENTER, CPU_USAGE_COLUMN_LENGTH, true },
+		{ _T("Working Set"), _T("MEM_Usage"), LVCFMT_RIGHT, MEM_USAGE_COLUMN_LENGTH, true },
+		{ _T("Private Bytes"), _T("PrivateBytes"), LVCFMT_RIGHT, PRIVATE_BYTES_COLUMN_LENGTH, false },
+		{ _T("Threads"), _T("Threads"), LVCFMT_RIGHT, THREADS_COLUMN_LENGTH, false },
+		{ _T("Handles"), _T("Handles"), LVCFMT_RIGHT, HANDLES_COLUMN_LENGTH, false },
+		{ _T("Priority"), _T("Priority"), LVCFMT_LEFT, PRIORITY_COLUMN_LENGTH, false },
+		{ _T("User Name"), _T("UserName"), LVCFMT_LEFT, USER_NAME_COLUMN_LENGTH, false },
+		{ _T("Platform"), _T("Platform"), LVCFMT_LEFT, PLATFORM_COLUMN_LENGTH, false },
+		{ _T("Description"), _T("Description"), LVCFMT_LEFT, DESCRIPTION_COLUMN_SIZE, true },
+		{ _T("Company"), _T("Company"), LVCFMT_LEFT, COMPANY_COLUMN_LENGTH, true },
+		{ _T("Version"), _T("Version"), LVCFMT_LEFT, VERSION_COLUMN_LENGTH, true },
+		{ _T("Full Path"), _T("FullPath"), LVCFMT_LEFT, PATH_COLUMN_LENGTH, false },
+	};
+	static_assert(std::size(g_arrColumns) == static_cast<size_t>(PCOL_COUNT), "Every ProcessColumn needs a definition");
+
+	constexpr LPCTSTR COLUMNS_KEY = _T("Columns");
+	constexpr int MIN_COLUMN_WIDTH = 10;
+	constexpr int MAX_COLUMN_WIDTH = 4096;
+	constexpr int MIN_FILL_COLUMN_WIDTH = 60;
+	constexpr UINT REFRESH_TIMER_ID = 1;
+	constexpr UINT REFRESH_INTERVAL = 1000;
+	constexpr UINT COLUMN_COMMAND_FIRST = 1;
+	constexpr UINT COLUMN_COMMAND_RESET = 100;
+
+	DWORD GetDefaultColumns()
+	{
+		DWORD dwColumns = 0;
+		for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
+		{
+			if (g_arrColumns[nColumnID].bDefaultVisible)
+			{
+				dwColumns |= ColumnBit(nColumnID);
+			}
+		}
+		return dwColumns;
+	}
+
+	// Kilobytes and megabytes are rounded up, so that a small allocation never shows as zero
+	ULONGLONG RoundUp(ULONGLONG nValue, ULONGLONG nDivisor)
+	{
+		return (nValue / nDivisor) + (((nValue % nDivisor) != 0) ? 1 : 0);
+	}
+}
 
 /**
  * @brief Dynamic creation implementation for CProcessView
@@ -56,13 +121,16 @@ IMPLEMENT_DYNCREATE(CProcessView, CMFCListView)
  */
 CProcessView::CProcessView()
 {
-	// Initialize state flags
 	m_bInitialized = false;
 	m_pMainFrame = nullptr;
 	m_nRefreshTimerID = 0;
+	m_dwVisibleColumns = GetDefaultColumns();
+	for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
+	{
+		m_arrColumnWidths[nColumnID] = g_arrColumns[nColumnID].nDefaultWidth;
+	}
 
-	// Associate the system snapshot with the list control
-	// This allows the list control to access process data directly
+	// The list control orders its rows by looking the processes up in the snapshot
 	GetListCtrl().m_pSystemSnapshot = &m_pSystemSnapshot;
 }
 
@@ -79,12 +147,13 @@ CProcessView::~CProcessView()
  * @brief Message map for CProcessView
  * 
  * Maps Windows messages and notifications to their handler functions.
- * Handles sizing, timer events, destruction, and double-click notifications.
+ * Handles sizing, timer events, destruction, the context menu of the header, and double-click notifications.
  */
 BEGIN_MESSAGE_MAP(CProcessView, CMFCListView)
 	ON_WM_SIZE()
 	ON_WM_TIMER()
 	ON_WM_DESTROY()
+	ON_WM_CONTEXTMENU()
 	ON_NOTIFY(NM_DBLCLK, ID_MFCLISTCTRL, OnDblClickEntry)
 END_MESSAGE_MAP()
 
@@ -117,7 +186,7 @@ void CProcessView::Dump(CDumpContext& dc) const
 /**
  * @brief Initialize the view after creation
  * 
- * Sets up the list control with columns, styles, and initial data.
+ * Sets up the list control with the chosen columns, styles, and initial data.
  * Also starts the refresh timer for periodic updates.
  * 
  * @note This method is called only once, guarded by m_bInitialized flag.
@@ -126,71 +195,37 @@ void CProcessView::OnInitialUpdate()
 {
 	CMFCListView::OnInitialUpdate();
 
-	// === PREVENT MULTIPLE INITIALIZATION ===
 	// Only initialize once to avoid duplicate columns and timers
 	if (!m_bInitialized)
 	{
 		m_bInitialized = true;
 
-		// === CONFIGURE LIST CONTROL VISUAL STYLE ===
-		// Enable visual enhancements:
-		// - LVS_EX_DOUBLEBUFFER: Reduces flicker during updates
-		// - LVS_EX_FULLROWSELECT: Allows clicking anywhere in row to select
-		// - LVS_EX_GRIDLINES: Shows grid lines between rows/columns
 		GetListCtrl().SetExtendedStyle(GetListCtrl().GetExtendedStyle()
 			| LVS_EX_DOUBLEBUFFER | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
 
-		CRect rectClient;
-		GetListCtrl().GetClientRect(&rectClient);
-
-		// === RESTORE COLUMN WIDTHS ===
-		// Restore column widths from application settings (persisted from last run)
-		const int nProcessID = theApp.GetInt(_T("ProcessID"), PID_COLUMN_LENGTH);
-		const int nProcessName = theApp.GetInt(_T("ProcessName"), PROCESS_COLUMN_LENGTH);
-		const int nCPU_Usage = theApp.GetInt(_T("CPU_Usage"), CPU_USAGE_COLUMN_LENGTH);
-		const int nMEM_Usage = theApp.GetInt(_T("MEM_Usage"), MEM_USAGE_COLUMN_LENGTH);
-		const int nCompany = theApp.GetInt(_T("Company"), COMPANY_COLUMN_LENGTH);
-		const int nVersion = theApp.GetInt(_T("Version"), VERSION_COLUMN_LENGTH);
-
-		// Calculate description column width to fill remaining space
-		const int nDescription = rectClient.Width() - (nProcessID + nProcessName + nCPU_Usage + nMEM_Usage + nCompany + nVersion);
-
-		// === CREATE LIST VIEW COLUMNS ===
-		// Column 0: Process ID (left-aligned numbers)
-		GetListCtrl().InsertColumn(0, _T("PID"), LVCFMT_LEFT, nProcessID);
-		// Column 1: Process name (left-aligned text)
-		GetListCtrl().InsertColumn(1, _T("Process"), LVCFMT_LEFT, nProcessName);
-		// Column 2: CPU usage percentage (center-aligned)
-		GetListCtrl().InsertColumn(2, _T("CPU Usage"), LVCFMT_CENTER, nCPU_Usage);
-		// Column 3: Memory usage (right-aligned for numbers)
-		GetListCtrl().InsertColumn(3, _T("Mem Usage"), LVCFMT_RIGHT, nMEM_Usage);
-		// Column 4: File description (left-aligned, fills remaining space)
-		GetListCtrl().InsertColumn(4, _T("Description"), LVCFMT_LEFT, nDescription);
-		// Column 5: Company name (left-aligned)
-		GetListCtrl().InsertColumn(5, _T("Company"), LVCFMT_LEFT, nCompany);
-		// Column 6: Version string (left-aligned)
-		GetListCtrl().InsertColumn(6, _T("Version"), LVCFMT_LEFT, nVersion);
-
-		// === POPULATE WITH INITIAL DATA ===
-		// Populate the list with initial process data
+		LoadColumnSettings();
+		CreateColumns();
 		VERIFY(Refresh());
 
-		// === START REFRESH TIMER ===
-		// Start timer to refresh process list every second (1000ms)
-		// Timer ID is stored for later cleanup
-		m_nRefreshTimerID = (UINT)SetTimer(1, 1000, nullptr);
+		m_nRefreshTimerID = static_cast<UINT>(SetTimer(REFRESH_TIMER_ID, REFRESH_INTERVAL, nullptr));
 	}
 }
 
 /**
  * @brief Clean up resources when the view is destroyed
  * 
- * Stops the refresh timer and performs cleanup before destruction.
+ * Stops the refresh timer, saves the column widths and performs cleanup before destruction.
  */
 void CProcessView::OnDestroy()
 {
-	// Stop the refresh timer
-	VERIFY(KillTimer(m_nRefreshTimerID));
+	if (m_nRefreshTimerID != 0)
+	{
+		VERIFY(KillTimer(m_nRefreshTimerID));
+		m_nRefreshTimerID = 0;
+	}
+
+	// The widths are read from the list control, which the base class destroys
+	SaveColumnWidths();
 
 	CMFCListView::OnDestroy();
 }
@@ -207,9 +242,8 @@ void CProcessView::OnDestroy()
 void CProcessView::OnSize(UINT nType, int cx, int cy)
 {
 	CMFCListView::OnSize(nType, cx, cy);
-	// Adjust column widths to fit the new window size
-	// This ensures the Description column expands/contracts to fill available space
-	// providing a better user experience when resizing the window
+
+	// The last column takes what the other columns leave free
 	ResizeListCtrl();
 }
 
@@ -220,11 +254,11 @@ void CProcessView::OnSize(UINT nType, int cx, int cy)
  * Updates existing processes, adds new ones, and removes terminated processes.
  * 
  * Algorithm:
- * 1. Take snapshot of current running processes
- * 2. Update existing processes (CPU/memory usage)
- * 3. Add newly started processes
- * 4. Remove terminated processes
- * 5. Re-sort and restore selection
+ * 1. Refresh the system snapshot with a single query
+ * 2. Remove the rows of the terminated processes
+ * 3. Add the rows of the newly started processes
+ * 4. Write the cells that changed (CPU, memory, handles, ...)
+ * 5. Re-sort the list, the selected process stays selected
  * 
  * @param nIDEvent Timer identifier
  * 
@@ -233,189 +267,73 @@ void CProcessView::OnSize(UINT nType, int cx, int cy)
  * on slow systems with many processes), we avoid re-entrancy issues.
  * 
  * @performance This method is optimized for incremental updates. It only updates changed
- * values (CPU/memory) for existing processes rather than recreating the entire list.
+ * values for existing processes rather than recreating the entire list.
  * SetRedraw(FALSE) prevents screen flicker by batching all visual updates.
  */
 void CProcessView::OnTimer(UINT_PTR nIDEvent)
 {
-	CString strListItem;
-	HANDLE hSnapshot = nullptr;
-	PROCESSENTRY32 pe32 = { 0 };
-	CUIntArray arrProcessID;
-
 	if (nIDEvent == m_nRefreshTimerID)
 	{
-		// === STOP TIMER DURING REFRESH ===
-		// Temporarily stop the timer during refresh to prevent overlapping updates
-		// This ensures we don't start a new refresh while still processing the current one
+		// Stopped while the list is updated, so a slow refresh can never overlap the next one
 		KillTimer(m_nRefreshTimerID);
 
-		// === REMEMBER CURRENT SELECTION ===
-		// Remember the currently selected item to restore it after refresh
-		// This preserves the user's selection even as the list is updated,
-		// improving UX by maintaining context during monitoring
-		const int nOldListItem = GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
+		UpdateList();
 
-		// === DISABLE REDRAWING ===
-		// Disable redrawing during update for better performance and to prevent flicker
-		GetListCtrl().SetRedraw(FALSE);
-
-		// === TAKE PROCESS SNAPSHOT ===
-		// Take a snapshot of all running processes using Toolhelp API
-		if ((hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)) != INVALID_HANDLE_VALUE)
-		{
-			// Track total CPU usage to calculate System Idle Process percentage
-			DOUBLE nProcessorTotalUsage = 0.0;
-			pe32.dwSize = sizeof(PROCESSENTRY32);
-
-			// === ENUMERATE ALL PROCESSES ===
-			// Iterate through all processes in the snapshot
-			if (Process32First(hSnapshot, &pe32))
-			{
-				do
-				{
-					// Track process IDs to identify terminated processes later
-					arrProcessID.Add(pe32.th32ProcessID);
-
-					// === UPDATE EXISTING OR ADD NEW PROCESS ===
-					// Check if this is an existing process that needs updating
-					CProcessData* pProcessData = m_pSystemSnapshot.UpdateProcess(pe32.th32ProcessID);
-					if (pProcessData != nullptr)
-					{
-						// === UPDATE EXISTING PROCESS ===
-						// Process already exists in our snapshot, update its display
-						const int nCount = GetListCtrl().GetItemCount();
-						for (int nListItem = 0; nListItem < nCount; nListItem++)
-						{
-							// Find the list item corresponding to this process
-							const DWORD nProcessID = (DWORD)GetListCtrl().GetItemData(nListItem);
-							if ((nProcessID != 0) && (nProcessID == pe32.th32ProcessID))
-							{
-								// Update CPU and memory usage for this process
-								// Accumulate CPU usage for idle process calculation
-								nProcessorTotalUsage += pProcessData->GetProcessorUsage();
-								// Update CPU usage column with formatted percentage
-								strListItem.Format(_T("%.2f%%"), pProcessData->GetProcessorUsage());
-								GetListCtrl().SetItemText(nListItem, 2, strListItem);
-								// Update memory usage column with formatted size
-								GetListCtrl().SetItemText(nListItem, 3, FormatSize(pProcessData->GetMemoryUsage()));
-								break;
-							}
-						}
-					}
-					else // New process detected
-					{
-						// === ADD NEW PROCESS ===
-						// Process not in snapshot yet, insert it
-						pProcessData = m_pSystemSnapshot.InsertProcess(pe32);
-						if (pProcessData != nullptr)
-						{
-							// Add new process to the list with all its information
-							// Column 0: Process ID
-							strListItem.Format(_T("%d"), pProcessData->GetProcessID());
-							const int nNewListItem = GetListCtrl().InsertItem(GetListCtrl().GetItemCount(), strListItem);
-							// Column 1: Process name
-							GetListCtrl().SetItemText(nNewListItem, 1, pProcessData->GetFileName());
-							// Column 2: CPU usage
-							nProcessorTotalUsage += pProcessData->GetProcessorUsage();
-							strListItem.Format(_T("%.2f%%"), pProcessData->GetProcessorUsage());
-							GetListCtrl().SetItemText(nNewListItem, 2, strListItem);
-							// Column 3: Memory usage
-							GetListCtrl().SetItemText(nNewListItem, 3, FormatSize(pProcessData->GetMemoryUsage()));
-							// Column 4: Description
-							GetListCtrl().SetItemText(nNewListItem, 4, pProcessData->GetDescription());
-							// Column 5: Company
-							GetListCtrl().SetItemText(nNewListItem, 5, pProcessData->GetCompany());
-							// Column 6: Version
-							GetListCtrl().SetItemText(nNewListItem, 6, pProcessData->GetVersion());
-							// Store process ID as item data for quick lookups
-							GetListCtrl().SetItemData(nNewListItem, pProcessData->GetProcessID());
-						}
-					}
-				} while (Process32Next(hSnapshot, &pe32));
-			}
-			VERIFY(CloseHandle(hSnapshot));
-
-			// === UPDATE SYSTEM IDLE PROCESS ===
-			// Update the System Idle Process (PID 0) with calculated idle time
-			// Idle CPU = 100% - sum of all process CPU usage
-			// NOTE: System Idle Process is a special pseudo-process that represents
-			// unused CPU capacity. It's not a real process but shown for completeness.
-			const int nCount = GetListCtrl().GetItemCount();
-			for (int nListItem = 0; nListItem < nCount; nListItem++)
-			{
-				const DWORD nProcessID = (DWORD)GetListCtrl().GetItemData(nListItem);
-				if (nProcessID == 0)
-				{
-					// Calculate idle percentage
-					DOUBLE nIdleUsage = 100.0 - nProcessorTotalUsage;
-					// Update display
-					strListItem.Format(_T("%.2f%%"), nIdleUsage);
-					GetListCtrl().SetItemText(nListItem, 2, strListItem);
-					// Update snapshot data
-					CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(0);
-					if (pProcessData != nullptr)
-					{
-						pProcessData->SetProcessorUsage(nIdleUsage);
-					}
-				}
-			}
-		}
-
-		// === REMOVE TERMINATED PROCESSES ===
-		// Remove processes that have terminated (no longer in the new snapshot)
-		for (int nOldIndex = 0; nOldIndex < GetListCtrl().GetItemCount(); nOldIndex++)
-		{
-			bool bFound = false;
-			const DWORD nOldProcessID = (DWORD)GetListCtrl().GetItemData(nOldIndex);
-
-			// Check if this process still exists in the new snapshot
-			for (int nNewIndex = 0; nNewIndex < arrProcessID.GetCount(); nNewIndex++)
-			{
-				const DWORD nNewProcessID = arrProcessID.GetAt(nNewIndex);
-				if (nOldProcessID == nNewProcessID)
-				{
-					bFound = true;
-					break;
-				}
-			}
-
-			// Process not found - it has terminated
-			if (!bFound)
-			{
-				// Remove from list control
-				GetListCtrl().DeleteItem(nOldIndex);
-				// Remove from snapshot
-				VERIFY(m_pSystemSnapshot.RemoveProcess(nOldProcessID));
-				// Adjust index after deletion
-				nOldIndex--;
-			}
-		}
-		arrProcessID.RemoveAll();
-
-		// === RE-SORT AND RESTORE SELECTION ===
-		// Re-sort the list according to current sort settings
-		// This maintains the user's preferred sort order (by PID, name, CPU, etc.)
-		// even as processes come and go
-		const int nSortColumn = GetListCtrl().GetHeaderCtrl().GetSortColumn();
-		const bool bIsAscending = GetListCtrl().GetHeaderCtrl().IsAscending();
-		GetListCtrl().Sort(nSortColumn, bIsAscending, FALSE);
-
-		// Restore the previously selected item
-		GetListCtrl().SetItemState(nOldListItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-
-		// === RE-ENABLE DRAWING ===
-		// Re-enable drawing and update the display
-		GetListCtrl().SetRedraw(TRUE);
-		GetListCtrl().UpdateWindow();
-		ResizeListCtrl();
-
-		// === RESTART TIMER ===
-		// Restart the timer for the next refresh cycle
-		m_nRefreshTimerID = (UINT)SetTimer(1, 1000, nullptr);
+		m_nRefreshTimerID = static_cast<UINT>(SetTimer(REFRESH_TIMER_ID, REFRESH_INTERVAL, nullptr));
 	}
 
 	CMFCListView::OnTimer(nIDEvent);
+}
+
+// Right click on the header, or the context menu key, lets the user choose the columns
+void CProcessView::OnContextMenu(CWnd* pWnd, CPoint point)
+{
+	CMFCHeaderCtrl& pHeader = GetListCtrl().GetHeaderCtrl();
+	const bool bFromKeyboard = ((point.x == -1) && (point.y == -1));
+	if (!bFromKeyboard && ((pWnd == nullptr) || (pWnd->GetSafeHwnd() != pHeader.GetSafeHwnd())))
+	{
+		CMFCListView::OnContextMenu(pWnd, point);
+		return;
+	}
+
+	CMenu menu;
+	if (!menu.CreatePopupMenu())
+	{
+		return;
+	}
+	for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
+	{
+		UINT nFlags = MF_STRING;
+		if (IsColumnVisible(nColumnID))
+		{
+			nFlags |= MF_CHECKED;
+		}
+		if (nColumnID == PCOL_PROCESS)
+		{
+			nFlags |= MF_GRAYED;
+		}
+		menu.AppendMenu(nFlags, COLUMN_COMMAND_FIRST + nColumnID, g_arrColumns[nColumnID].pszTitle);
+	}
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(MF_STRING, COLUMN_COMMAND_RESET, _T("Reset Columns"));
+
+	if (bFromKeyboard)
+	{
+		CRect rectHeader;
+		pHeader.GetWindowRect(&rectHeader);
+		point.SetPoint(rectHeader.left, rectHeader.bottom);
+	}
+
+	const UINT nCommand = static_cast<UINT>(menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, this));
+	if (nCommand == COLUMN_COMMAND_RESET)
+	{
+		ResetColumns();
+	}
+	else if ((nCommand >= COLUMN_COMMAND_FIRST) && (nCommand < COLUMN_COMMAND_FIRST + PCOL_COUNT))
+	{
+		const int nColumnID = static_cast<int>(nCommand - COLUMN_COMMAND_FIRST);
+		SetColumnVisible(nColumnID, !IsColumnVisible(nColumnID));
+	}
 }
 
 /**
@@ -438,90 +356,411 @@ void CProcessView::OnDblClickEntry(NMHDR* pNMHDR, LRESULT* pResult)
 	}
 }
 
+bool CProcessView::IsColumnVisible(int nColumnID) const
+{
+	return (nColumnID >= 0) && (nColumnID < PCOL_COUNT) && ((m_dwVisibleColumns & ColumnBit(nColumnID)) != 0);
+}
+
+void CProcessView::SetColumnVisible(int nColumnID, bool bVisible)
+{
+	// Process is always shown: the rows would not tell which process they are, and the list always has a column to sort by
+	if ((nColumnID < 0) || (nColumnID >= PCOL_COUNT) || (nColumnID == PCOL_PROCESS) || (IsColumnVisible(nColumnID) == bVisible))
+	{
+		return;
+	}
+
+	// The columns are created again, so the widths the user set must be remembered first
+	SaveColumnWidths();
+
+	if (bVisible)
+	{
+		m_dwVisibleColumns |= ColumnBit(nColumnID);
+	}
+	else
+	{
+		m_dwVisibleColumns &= ~ColumnBit(nColumnID);
+	}
+	theApp.WriteInt(COLUMNS_KEY, static_cast<int>(m_dwVisibleColumns));
+
+	RebuildColumns();
+}
+
+void CProcessView::ResetColumns()
+{
+	for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
+	{
+		m_arrColumnWidths[nColumnID] = g_arrColumns[nColumnID].nDefaultWidth;
+		theApp.WriteInt(g_arrColumns[nColumnID].pszKey, m_arrColumnWidths[nColumnID]);
+	}
+	m_dwVisibleColumns = GetDefaultColumns();
+	theApp.WriteInt(COLUMNS_KEY, static_cast<int>(m_dwVisibleColumns));
+
+	RebuildColumns();
+}
+
+void CProcessView::ReloadProcessDetails()
+{
+	m_pSystemSnapshot.ReloadStaticInfo();
+
+	GetListCtrl().SetRedraw(FALSE);
+	UpdateCells();
+	GetListCtrl().Resort();
+	GetListCtrl().SetRedraw(TRUE);
+	GetListCtrl().Invalidate();
+	GetListCtrl().UpdateWindow();
+}
+
+void CProcessView::LoadColumnSettings()
+{
+	for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
+	{
+		const int nWidth = theApp.GetInt(g_arrColumns[nColumnID].pszKey, g_arrColumns[nColumnID].nDefaultWidth);
+		m_arrColumnWidths[nColumnID] = ((nWidth >= MIN_COLUMN_WIDTH) && (nWidth <= MAX_COLUMN_WIDTH)) ? nWidth : g_arrColumns[nColumnID].nDefaultWidth;
+	}
+
+	const int nColumns = theApp.GetInt(COLUMNS_KEY, static_cast<int>(GetDefaultColumns()));
+	m_dwVisibleColumns = (static_cast<DWORD>(nColumns) & PCOL_ALL) | ColumnBit(PCOL_PROCESS);
+}
+
+// A width is written to the registry only when the user changed it. The last column is not saved, because it only fills the space.
+void CProcessView::SaveColumnWidths()
+{
+	if (GetListCtrl().GetSafeHwnd() == nullptr)
+	{
+		return;
+	}
+
+	const std::vector<int>& arrColumnIDs = GetListCtrl().m_arrColumnIDs;
+	const int nFillColumn = GetFillColumn();
+	for (int nColumn = 0; nColumn < static_cast<int>(arrColumnIDs.size()); ++nColumn)
+	{
+		const int nWidth = GetListCtrl().GetColumnWidth(nColumn);
+		if ((nColumn != nFillColumn) && (nWidth >= MIN_COLUMN_WIDTH) && (nWidth <= MAX_COLUMN_WIDTH) && (nWidth != m_arrColumnWidths[arrColumnIDs[nColumn]]))
+		{
+			m_arrColumnWidths[arrColumnIDs[nColumn]] = nWidth;
+			theApp.WriteInt(g_arrColumns[arrColumnIDs[nColumn]].pszKey, nWidth);
+		}
+	}
+}
+
+// Removes the rows and the columns, and creates the columns that are chosen
+void CProcessView::CreateColumns()
+{
+	CSortListCtrl& pList = GetListCtrl();
+
+	pList.DeleteAllItems();
+	for (int nColumn = pList.GetHeaderCtrl().GetItemCount() - 1; nColumn >= 0; --nColumn)
+	{
+		pList.DeleteColumn(nColumn);
+	}
+
+	pList.m_arrColumnIDs.clear();
+	for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
+	{
+		if (IsColumnVisible(nColumnID))
+		{
+			const CColumnDefinition& pColumn = g_arrColumns[nColumnID];
+			pList.InsertColumn(static_cast<int>(pList.m_arrColumnIDs.size()), pColumn.pszTitle, pColumn.nFormat, m_arrColumnWidths[nColumnID]);
+			pList.m_arrColumnIDs.push_back(nColumnID);
+		}
+	}
+}
+
+// Shows the columns that are chosen, with the same order and selection as before
+void CProcessView::RebuildColumns()
+{
+	CSortListCtrl& pList = GetListCtrl();
+	CMFCHeaderCtrl& pHeader = pList.GetHeaderCtrl();
+
+	// The header knows the sort by the index of the column, which is about to change
+	int nSortColumnID = PCOL_PROCESS;
+	bool bAscending = true;
+	const int nSortColumn = pHeader.GetSortColumn();
+	if ((nSortColumn >= 0) && (nSortColumn < static_cast<int>(pList.m_arrColumnIDs.size())))
+	{
+		nSortColumnID = pList.m_arrColumnIDs[nSortColumn];
+		bAscending = (pHeader.IsAscending() != FALSE);
+	}
+
+	DWORD dwSelectedProcessID = 0;
+	const bool bSelected = GetSelectedProcessID(dwSelectedProcessID);
+
+	pList.SetRedraw(FALSE);
+
+	CreateColumns();
+	FillList();
+
+	int nNewSortColumn = GetColumnIndex(nSortColumnID);
+	if (nNewSortColumn < 0)
+	{
+		// The column that ordered the rows is hidden now
+		nNewSortColumn = GetColumnIndex(PCOL_PROCESS);
+		bAscending = true;
+	}
+	pList.Sort(nNewSortColumn, bAscending, FALSE);
+
+	if (bSelected)
+	{
+		SelectProcess(dwSelectedProcessID);
+	}
+
+	ResizeListCtrl();
+	pList.SetRedraw(TRUE);
+	pList.Invalidate();
+	pList.UpdateWindow();
+}
+
+// Writes a row, with all the chosen columns, for every process of the snapshot
+void CProcessView::FillList()
+{
+	CSortListCtrl& pList = GetListCtrl();
+	const std::vector<int>& arrColumnIDs = pList.m_arrColumnIDs;
+	const int nColumns = static_cast<int>(arrColumnIDs.size());
+
+	pList.DeleteAllItems();
+	if (nColumns == 0)
+	{
+		return;
+	}
+
+	for (const auto& pItem : m_pSystemSnapshot.GetProcesses())
+	{
+		CProcessData& pData = *pItem.second;
+
+		// The item data of a row is the identifier of its process
+		const int nItem = pList.InsertItem(LVIF_TEXT | LVIF_PARAM, pList.GetItemCount(), GetCellText(pData, arrColumnIDs[0]), 0, 0, 0, static_cast<LPARAM>(pData.GetProcessID()));
+		for (int nColumn = 1; nColumn < nColumns; ++nColumn)
+		{
+			pList.SetItemText(nItem, nColumn, GetCellText(pData, arrColumnIDs[nColumn]));
+		}
+		pData.ClearChanged();
+	}
+}
+
+// One refresh: new processes get a row, ended ones lose it, and the other rows change only where the values changed
+void CProcessView::UpdateList()
+{
+	CSortListCtrl& pList = GetListCtrl();
+	if (!m_pSystemSnapshot.Refresh())
+	{
+		return;
+	}
+
+	pList.SetRedraw(FALSE);
+
+	for (const DWORD dwProcessID : m_pSystemSnapshot.GetRemoved())
+	{
+		const int nItem = FindProcessItem(dwProcessID);
+		if (nItem != -1)
+		{
+			pList.DeleteItem(nItem);
+		}
+	}
+
+	// All the columns of a new process are marked as changed, so the cells are written below
+	for (const DWORD dwProcessID : m_pSystemSnapshot.GetAdded())
+	{
+		pList.InsertItem(LVIF_TEXT | LVIF_PARAM, pList.GetItemCount(), _T(""), 0, 0, 0, static_cast<LPARAM>(dwProcessID));
+	}
+
+	UpdateCells();
+
+	// The selected row stays selected, because the items keep their state when they are ordered
+	pList.Resort();
+
+	SaveColumnWidths();
+	ResizeListCtrl();
+
+	pList.SetRedraw(TRUE);
+	pList.Invalidate();
+	pList.UpdateWindow();
+}
+
+// Writes the cells that the snapshot marked as changed, for the columns that are shown
+void CProcessView::UpdateCells()
+{
+	CSortListCtrl& pList = GetListCtrl();
+	const std::vector<int>& arrColumnIDs = pList.m_arrColumnIDs;
+	const int nColumns = static_cast<int>(arrColumnIDs.size());
+
+	// Which row shows which process, found once for all the changes
+	const int nItems = pList.GetItemCount();
+	std::unordered_map<DWORD, int> mapRows;
+	mapRows.reserve(static_cast<size_t>(nItems));
+	for (int nItem = 0; nItem < nItems; ++nItem)
+	{
+		mapRows.emplace(static_cast<DWORD>(pList.GetItemData(nItem)), nItem);
+	}
+
+	for (const auto& pItem : m_pSystemSnapshot.GetProcesses())
+	{
+		CProcessData& pData = *pItem.second;
+		const DWORD dwChanged = pData.GetChanged();
+		if (dwChanged == 0)
+		{
+			continue;
+		}
+		pData.ClearChanged();
+
+		const auto it = mapRows.find(pItem.first);
+		if (it == mapRows.end())
+		{
+			continue;
+		}
+		for (int nColumn = 0; nColumn < nColumns; ++nColumn)
+		{
+			if ((dwChanged & ColumnBit(arrColumnIDs[nColumn])) != 0)
+			{
+				pList.SetItemText(it->second, nColumn, GetCellText(pData, arrColumnIDs[nColumn]));
+			}
+		}
+	}
+}
+
+int CProcessView::GetColumnIndex(int nColumnID)
+{
+	const std::vector<int>& arrColumnIDs = GetListCtrl().m_arrColumnIDs;
+	const auto it = std::find(arrColumnIDs.begin(), arrColumnIDs.end(), nColumnID);
+	return (it != arrColumnIDs.end()) ? static_cast<int>(it - arrColumnIDs.begin()) : -1;
+}
+
+// The description takes the free space, or the path when the description is hidden, or else the last column
+int CProcessView::GetFillColumn()
+{
+	int nFillColumn = GetColumnIndex(PCOL_DESCRIPTION);
+	if (nFillColumn < 0)
+	{
+		nFillColumn = GetColumnIndex(PCOL_FULL_PATH);
+	}
+	if (nFillColumn < 0)
+	{
+		nFillColumn = static_cast<int>(GetListCtrl().m_arrColumnIDs.size()) - 1;
+	}
+	return nFillColumn;
+}
+
+int CProcessView::FindProcessItem(DWORD dwProcessID)
+{
+	LVFINDINFO pFindInfo = {};
+	pFindInfo.flags = LVFI_PARAM;
+	pFindInfo.lParam = static_cast<LPARAM>(dwProcessID);
+	return GetListCtrl().FindItem(&pFindInfo);
+}
+
+bool CProcessView::GetSelectedProcessID(DWORD& dwProcessID)
+{
+	const int nItem = GetListCtrl().GetNextItem(-1, LVNI_SELECTED);
+	if (nItem == -1)
+	{
+		return false;
+	}
+	dwProcessID = static_cast<DWORD>(GetListCtrl().GetItemData(nItem));
+	return true;
+}
+
+void CProcessView::SelectProcess(DWORD dwProcessID)
+{
+	const int nItem = FindProcessItem(dwProcessID);
+	if (nItem != -1)
+	{
+		GetListCtrl().SetItemState(nItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		GetListCtrl().EnsureVisible(nItem, FALSE);
+	}
+}
+
+CString CProcessView::GetCellText(const CProcessData& pData, int nColumnID)
+{
+	CString strText;
+	switch (nColumnID)
+	{
+		case PCOL_PID:
+			strText.Format(_T("%lu"), pData.GetProcessID());
+			break;
+		case PCOL_PROCESS:
+			strText = pData.GetFileName();
+			break;
+		case PCOL_PARENT_PID:
+			strText.Format(_T("%lu"), pData.GetParentProcessID());
+			break;
+		case PCOL_CPU_USAGE:
+			strText.Format(_T("%.2f%%"), pData.GetProcessorUsage());
+			break;
+		case PCOL_WORKING_SET:
+			strText = FormatSize(pData.GetWorkingSet());
+			break;
+		case PCOL_PRIVATE_BYTES:
+			strText = FormatSize(pData.GetPrivateBytes());
+			break;
+		case PCOL_THREADS:
+			strText.Format(_T("%lu"), pData.GetThreadCount());
+			break;
+		case PCOL_HANDLES:
+			strText.Format(_T("%lu"), pData.GetHandleCount());
+			break;
+		case PCOL_PRIORITY:
+			strText = pData.GetPriorityText();
+			break;
+		case PCOL_USER_NAME:
+			strText = pData.GetUser();
+			break;
+		case PCOL_PLATFORM:
+			strText = pData.GetPlatform();
+			break;
+		case PCOL_DESCRIPTION:
+			strText = pData.GetDescription();
+			break;
+		case PCOL_COMPANY:
+			strText = pData.GetCompany();
+			break;
+		case PCOL_VERSION:
+			strText = pData.GetVersion();
+			break;
+		case PCOL_FULL_PATH:
+			strText = pData.GetFilePath();
+			break;
+		default:
+			break;
+	}
+	return strText;
+}
+
 /**
- * @brief Resize list control columns to fit window and persist settings
+ * @brief Resize list control columns to fit window
  * 
- * Reads current column widths, saves them to application settings,
- * and recalculates the Description column to fill remaining space.
+ * Gives the width that the other columns leave free to the fill column: the Description
+ * column, or the Full Path column when Description is hidden, or else the last column.
  * 
- * @note Column widths are persisted using theApp.WriteInt() for restoration on next run.
- * 
- * @implementation The deeply nested if-structure is necessary because:
- * 1. Each GetItem() call can fail if the column doesn't exist
- * 2. We need the width of ALL fixed columns before calculating the Description column
- * 3. The Description column is the only one that dynamically resizes to fill space
- * 4. Failed GetItem() at any level means we can't proceed safely
+ * @note The widths are not written to the registry here. SaveColumnWidths() does that, only
+ * for the widths that the user changed.
  * 
  * @performance Called during OnSize() and after updates. Not performance-critical
- * as it only involves reading/writing a few integer values.
+ * as it only involves reading a few column widths.
  */
 void CProcessView::ResizeListCtrl()
 {
-	HDITEM hdItem = { 0 };
-	// Verify list control is created before attempting to resize
-	// This check prevents crashes during initialization or destruction
-	if (GetListCtrl().GetSafeHwnd() != nullptr)
+	// The list control does not exist yet while the view is being created
+	if ((GetListCtrl().GetSafeHwnd() == nullptr) || GetListCtrl().m_arrColumnIDs.empty())
 	{
-		CRect rectClient;
-		GetListCtrl().GetClientRect(&rectClient);
+		return;
+	}
 
-		CMFCHeaderCtrl& pHeaderCtrl = GetListCtrl().GetHeaderCtrl();
+	CRect rectClient;
+	GetListCtrl().GetClientRect(&rectClient);
 
-		// Read current column widths and save them to application settings
-		hdItem.mask = HDI_WIDTH;
-		if (pHeaderCtrl.GetItem(0, &hdItem))
+	const int nFillColumn = GetFillColumn();
+	int nOtherWidth = 0;
+	for (int nColumn = 0; nColumn < static_cast<int>(GetListCtrl().m_arrColumnIDs.size()); ++nColumn)
+	{
+		if (nColumn != nFillColumn)
 		{
-			const int nProcessID = hdItem.cxy;
-			theApp.WriteInt(_T("ProcessID"), nProcessID);
-			hdItem.mask = HDI_WIDTH;
-			if (pHeaderCtrl.GetItem(1, &hdItem))
-			{
-				const int nProcessName = hdItem.cxy;
-				theApp.WriteInt(_T("ProcessName"), nProcessName);
-				hdItem.mask = HDI_WIDTH;
-				if (pHeaderCtrl.GetItem(2, &hdItem))
-				{
-					const int nCPU_Usage = hdItem.cxy;
-					theApp.WriteInt(_T("CPU_Usage"), nCPU_Usage);
-					hdItem.mask = HDI_WIDTH;
-					if (pHeaderCtrl.GetItem(3, &hdItem))
-					{
-						const int nMEM_Usage = hdItem.cxy;
-						theApp.WriteInt(_T("MEM_Usage"), nMEM_Usage);
-						hdItem.mask = HDI_WIDTH;
-						if (pHeaderCtrl.GetItem(4, &hdItem))
-						{
-							theApp.WriteInt(_T("Description"), hdItem.cxy);
-							hdItem.mask = HDI_WIDTH;
-							if (pHeaderCtrl.GetItem(5, &hdItem))
-							{
-								const int nCompany = hdItem.cxy;
-								theApp.WriteInt(_T("Company"), nCompany);
-								hdItem.mask = HDI_WIDTH;
-								if (pHeaderCtrl.GetItem(6, &hdItem))
-								{
-									const int nVersion = hdItem.cxy;
-									theApp.WriteInt(_T("Version"), nVersion);
-
-									// Recalculate description column to fill remaining space
-									const int nDescription = rectClient.Width() - (nProcessID + nProcessName + nCPU_Usage + nMEM_Usage + nCompany + nVersion);
-									if (pHeaderCtrl.GetItem(4, &hdItem))
-									{
-										hdItem.cxy = nDescription;
-										if (pHeaderCtrl.SetItem(4, &hdItem))
-										{
-											// Refresh the display
-											GetListCtrl().Invalidate();
-											GetListCtrl().UpdateWindow();
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
+			nOtherWidth += GetListCtrl().GetColumnWidth(nColumn);
 		}
+	}
+
+	const int nFillWidth = std::max<int>(MIN_FILL_COLUMN_WIDTH, rectClient.Width() - nOtherWidth);
+	if (GetListCtrl().GetColumnWidth(nFillColumn) != nFillWidth)
+	{
+		GetListCtrl().SetColumnWidth(nFillColumn, nFillWidth);
 	}
 }
 
@@ -533,7 +772,7 @@ void CProcessView::ResizeListCtrl()
  * 
  * @param nIndex Index of the list item (process) to show properties for
  * 
- * @note If the executable path is empty or inaccessible, nothing happens.
+ * @note If the process has ended or its executable path is empty, nothing happens.
  * 
  * @security The properties dialog is shown in the security context of the current user.
  * Some system processes may not have accessible file paths due to security restrictions.
@@ -543,16 +782,18 @@ void CProcessView::DoubleClickEntry(int nIndex)
 {
 	ASSERT(GetListCtrl().m_hWnd != nullptr);
 
-	// Get the process data for the selected item
-	CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID((int)GetListCtrl().GetItemData(nIndex));
-	ASSERT(pProcessData != nullptr);
+	// The process may have ended since the row was shown
+	CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(static_cast<DWORD>(GetListCtrl().GetItemData(nIndex)));
+	if (pProcessData == nullptr)
+	{
+		return;
+	}
 
-	// Get the executable file path
-	// NOTE: Some system processes (like System Idle Process) may not have a file path
+	// Some processes (like System Idle Process) have no file path
 	CString sPathName{ pProcessData->GetFilePath() };
 	if (!sPathName.IsEmpty())
 	{
-		TRACE(sPathName);
+		TRACE(_T("%s\n"), static_cast<LPCTSTR>(sPathName));
 
 		// Open Windows properties dialog for the executable file
 		SHELLEXECUTEINFO sei;
@@ -582,66 +823,56 @@ void CProcessView::DoubleClickEntry(int nIndex)
  * - 512 bytes -> "512"
  * - 2048 bytes -> "2 KB"
  * - 5242880 bytes -> "5 MB"
+ * - 5368709120 bytes -> "5.00 GB"
  * 
  * @algorithm Uses binary units (1 KB = 1024 bytes) rather than decimal (1 KB = 1000 bytes).
  * This matches how Windows Task Manager displays memory, providing consistency.
- * Always rounds up remainders to avoid showing 0 KB for small allocations.
+ * Always rounds up remainders of KB and MB to avoid showing 0 KB for small allocations.
+ * GB and TB are shown with two decimals.
+ * 
+ * @note A 32-bit build that runs on 64-bit Windows is given 0xFFFFFFFF when the real value
+ * does not fit in 32 bits, so it shows ">= 4 GB" for that value.
  */
 CString CProcessView::FormatSize(ULONGLONG nFormatSize)
 {
 	CString strFormatSize;
-	ULONGLONG nFormatRest = 0;
 
-	// === DETERMINE APPROPRIATE UNIT ===
-	// Less than 1 KB - display in bytes
-	if (nFormatSize < 1024)
+#ifndef _WIN64
+	// A 32-bit process is given 0xFFFFFFFF by 64-bit Windows when the real value does not fit in 32 bits
+	if (nFormatSize == MAXDWORD)
 	{
-		strFormatSize.Format(_T("%d"), (int)nFormatSize);
+		return _T(">= 4 GB");
+	}
+#endif
+
+	constexpr ULONGLONG nKilobyte = 1ULL << 10;
+	constexpr ULONGLONG nMegabyte = 1ULL << 20;
+	constexpr ULONGLONG nGigabyte = 1ULL << 30;
+	constexpr ULONGLONG nTerabyte = 1ULL << 40;
+
+	if (nFormatSize < nKilobyte)
+	{
+		strFormatSize.Format(_T("%llu"), nFormatSize);
+	}
+	else if (RoundUp(nFormatSize, nKilobyte) < 1024)
+	{
+		strFormatSize.Format(_T("%llu KB"), RoundUp(nFormatSize, nKilobyte));
+	}
+	else if (RoundUp(nFormatSize, nMegabyte) < 1024)
+	{
+		strFormatSize.Format(_T("%llu MB"), RoundUp(nFormatSize, nMegabyte));
 	}
 	else
 	{
-		// Convert to KB
-		nFormatRest = nFormatSize % 1024;
-		nFormatSize = nFormatSize / 1024;
-		if (nFormatSize < 1024)
+		const ULONGLONG nUnit = (nFormatSize >= nTerabyte) ? nTerabyte : nGigabyte;
+		ULONGLONG nWhole = nFormatSize / nUnit;
+		ULONGLONG nHundredths = (((nFormatSize % nUnit) * 100) + (nUnit / 2)) / nUnit;
+		if (nHundredths >= 100)
 		{
-			// Round up if there's a remainder
-			if (nFormatRest != 0) nFormatSize++;
-			strFormatSize.Format(_T("%d KB"), (int)nFormatSize);
+			++nWhole;
+			nHundredths -= 100;
 		}
-		else
-		{
-			// Convert to MB
-			nFormatRest = nFormatSize % 1024;
-			nFormatSize = nFormatSize / 1024;
-			if (nFormatSize < 1024)
-			{
-				// Round up if there's a remainder
-				if (nFormatRest != 0) nFormatSize++;
-				strFormatSize.Format(_T("%d MB"), (int)nFormatSize);
-			}
-			else
-			{
-				// Convert to GB
-				nFormatRest = nFormatSize % 1024;
-				nFormatSize = nFormatSize / 1024;
-				if (nFormatSize < 1024)
-				{
-					// Round up if there's a remainder
-					if (nFormatRest != 0) nFormatSize++;
-					strFormatSize.Format(_T("%d GB"), (int)nFormatSize);
-				}
-				else
-				{
-					// Convert to TB
-					nFormatRest = nFormatSize % 1024;
-					nFormatSize = nFormatSize / 1024;
-					// Round up if there's a remainder
-					if (nFormatRest != 0) nFormatSize++;
-					strFormatSize.Format(_T("%d TB"), (int)nFormatSize);
-				}
-			}
-		}
+		strFormatSize.Format(_T("%llu.%02llu %s"), nWhole, nHundredths, (nUnit == nTerabyte) ? _T("TB") : _T("GB"));
 	}
 	return strFormatSize;
 }
@@ -658,76 +889,28 @@ CString CProcessView::FormatSize(ULONGLONG nFormatSize)
  * @note This method is called during initial setup and can be called
  * manually to force a complete refresh.
  * 
- * @performance Comparison:
- * - Refresh(): Clears everything and rebuilds (~100-300ms for 100 processes)
- * - OnTimer(): Updates only changed values (~10-50ms per cycle)
- * Use OnTimer()'s incremental approach for regular updates.
+ * @performance Refresh() writes every cell of every row, while OnTimer() writes only the
+ * cells that changed. Use OnTimer()'s incremental approach for regular updates.
  */
 bool CProcessView::Refresh()
 {
-	CString strListItem;
+	CSortListCtrl& pList = GetListCtrl();
 
-	// === DISABLE REDRAWING ===
-	// Disable redrawing for better performance during bulk updates
-	GetListCtrl().SetRedraw(FALSE);
+	pList.SetRedraw(FALSE);
 
-	// === REMEMBER SELECTION ===
-	// Remember the currently selected item to restore after refresh
-	int nOldListItem = GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
+	const bool bRetVal = m_pSystemSnapshot.Refresh();
+	FillList();
 
-	// === CLEAR EXISTING DATA ===
-	// Clear all existing items from the list
-	VERIFY(GetListCtrl().DeleteAllItems());
-
-	// === REFRESH SNAPSHOT ===
-	// Refresh the system snapshot with current process data
-	// This creates a complete new snapshot of all running processes
-	// NOTE: This is called only during initialization. After that, OnTimer() uses
-	// incremental updates via UpdateProcess() for better performance.
-	bool bRetVal = m_pSystemSnapshot.Refresh();
-	const int nSize = m_pSystemSnapshot.GetSize();
-
-	// === POPULATE LIST ===
-	// Populate the list with all processes from the snapshot
-	for (int nIndex = 0; nIndex < nSize; nIndex++)
+	const int nProcessColumn = GetColumnIndex(PCOL_PROCESS);
+	if (nProcessColumn >= 0)
 	{
-		CProcessData* pProcessData = m_pSystemSnapshot.GetAt(nIndex);
-		ASSERT(pProcessData != nullptr);
-
-		// Add process to the list with all its information
-		// Column 0: Process ID
-		strListItem.Format(_T("%d"), pProcessData->GetProcessID());
-		const int nNewListItem = GetListCtrl().InsertItem(GetListCtrl().GetItemCount(), strListItem);
-		// Column 1: Process name
-		GetListCtrl().SetItemText(nNewListItem, 1, pProcessData->GetFileName());
-		// Column 2: CPU usage
-		strListItem.Format(_T("%.2f%%"), pProcessData->GetProcessorUsage());
-		GetListCtrl().SetItemText(nNewListItem, 2, strListItem);
-		// Column 3: Memory usage
-		GetListCtrl().SetItemText(nNewListItem, 3, FormatSize(pProcessData->GetMemoryUsage()));
-		// Column 4: Description
-		GetListCtrl().SetItemText(nNewListItem, 4, pProcessData->GetDescription());
-		// Column 5: Company
-		GetListCtrl().SetItemText(nNewListItem, 5, pProcessData->GetCompany());
-		// Column 6: Version
-		GetListCtrl().SetItemText(nNewListItem, 6, pProcessData->GetVersion());
-		// Store process ID for quick lookups
-		GetListCtrl().SetItemData(nNewListItem, pProcessData->GetProcessID());
+		pList.Sort(nProcessColumn, TRUE, FALSE);
 	}
 
-	// === SORT BY PROCESS NAME ===
-	// Sort by process name (column 1) in ascending order
-	GetListCtrl().Sort(1, true, false);
-
-	// === RESTORE SELECTION ===
-	// Restore the previously selected item
-	GetListCtrl().SetItemState(nOldListItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-
-	// === RE-ENABLE DRAWING ===
-	// Re-enable drawing and update the display
-	GetListCtrl().SetRedraw(true);
-	GetListCtrl().UpdateWindow();
 	ResizeListCtrl();
+	pList.SetRedraw(TRUE);
+	pList.Invalidate();
+	pList.UpdateWindow();
 
 	return bRetVal;
 }

@@ -57,6 +57,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWndEx)
 	ON_UPDATE_COMMAND_UI(ID_PROPERTIES, &CMainFrame::OnUpdateProperties)
 	ON_COMMAND(ID_KILL_PROCESS, &CMainFrame::OnKillProcess)
 	ON_UPDATE_COMMAND_UI(ID_KILL_PROCESS, &CMainFrame::OnUpdateKillProcess)
+	ON_COMMAND(ID_ELEVATED_MODE, &CMainFrame::OnElevatedMode)
+	ON_UPDATE_COMMAND_UI(ID_ELEVATED_MODE, &CMainFrame::OnUpdateElevatedMode)
 	ON_COMMAND(IDC_DEVICES, &CMainFrame::OnDevices)
 	ON_COMMAND(IDC_PROGRAMS, &CMainFrame::OnPrograms)
 	ON_COMMAND(IDC_TWITTER, &CMainFrame::OnTwitter)
@@ -379,17 +381,24 @@ void CMainFrame::OnProperties()
 
 	// Get the selected list item
 	const int nListItem = pProcessView->GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
+	if (nListItem == -1)
+	{
+		return;
+	}
 
 	// Get the process data for the selected item
 	CProcessData* pProcessData = pProcessView->m_pSystemSnapshot.GetProcessID((int)pProcessView->GetListCtrl().GetItemData(nListItem));
-	ASSERT(pProcessData != nullptr);
+	if (pProcessData == nullptr)
+	{
+		return;
+	}
 
 	// === DISPLAY PROPERTIES ===
 	// Get the file path of the process executable
 	CString sPathName{ pProcessData->GetFilePath() };
 	if (!sPathName.IsEmpty())
 	{
-		TRACE(sPathName);
+		TRACE(_T("%s\n"), static_cast<LPCTSTR>(sPathName));
 
 		// Set up shell execute info structure
 		SHELLEXECUTEINFO sei;
@@ -444,25 +453,39 @@ void CMainFrame::OnKillProcess()
 
 	// Get the selected list item
 	const int nListItem = pProcessView->GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
+	if (nListItem == -1)
+	{
+		return;
+	}
 
 	// Get the process data for the selected item
 	CProcessData* pProcessData = pProcessView->m_pSystemSnapshot.GetProcessID((int)pProcessView->GetListCtrl().GetItemData(nListItem));
+	if (pProcessData == nullptr)
+	{
+		return;
+	}
 
 	// === TERMINATE PROCESS ===
-	// Open the process with terminate access
-	DWORD dwDesiredAccess = PROCESS_TERMINATE;
+	// Open the process with terminate access, and the right to ask whether it is critical
+	DWORD dwDesiredAccess = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
 	BOOL  bInheritHandle = FALSE;
 	HANDLE hProcess = OpenProcess(dwDesiredAccess, bInheritHandle, pProcessData->GetProcessID());
 
 	if (hProcess != NULL)
 	{
+		// The elevated mode can open the processes Windows needs, and ending one of them stops the system
+		BOOL bCritical = FALSE;
+		if (IsProcessCritical(hProcess, &bCritical) && bCritical)
+		{
+			MessageBox(_T("This process is critical for Windows, so it can not be terminated."), _T("IntelliTask"), MB_OK | MB_ICONWARNING);
+		}
 		// Attempt to terminate the process
-		bool result = TerminateProcess(hProcess, (UINT)-1);
-		if (result)
+		else if (TerminateProcess(hProcess, (UINT)-1))
 		{
 			// Display success message
+			const CString& strName = pProcessData->GetFilePath().IsEmpty() ? pProcessData->GetFileName() : pProcessData->GetFilePath();
 			CString strMessage;
-			strMessage.Format(_T("%s has been terminated!"), static_cast<LPCTSTR>(pProcessData->GetFilePath()));
+			strMessage.Format(_T("%s has been terminated!"), static_cast<LPCTSTR>(strName));
 			MessageBox(strMessage, _T("IntelliTask"), MB_OK);
 		}
 		// Close the process handle
@@ -489,6 +512,64 @@ void CMainFrame::OnUpdateKillProcess(CCmdUI *pCmdUI)
 	}
 	else
 		pCmdUI->Enable(false);
+}
+
+/**
+ * @brief Switch the elevated mode on or off
+ * 
+ * The elevated mode lets IntelliTask read more of the system processes. Turning it on needs
+ * an elevated token, so an instance that is not elevated offers to restart as administrator.
+ */
+void CMainFrame::OnElevatedMode()
+{
+	if (theApp.IsElevatedMode())
+	{
+		theApp.SetElevatedMode(false);
+	}
+	else if (CIntelliTaskApp::IsElevated())
+	{
+		if (!theApp.SetElevatedMode(true))
+		{
+			MessageBox(_T("The elevated mode could not be enabled for this account."), _T("IntelliTask"), MB_OK | MB_ICONWARNING);
+			return;
+		}
+	}
+	else
+	{
+		if (MessageBox(_T("The elevated mode shows more of the system processes, but it needs administrator rights.\nRestart IntelliTask as administrator?"), _T("IntelliTask"), MB_YESNO | MB_ICONQUESTION) != IDYES)
+		{
+			return;
+		}
+
+		const DWORD dwError = theApp.RestartElevated();
+		if (dwError == ERROR_SUCCESS)
+		{
+			// The new instance takes over as soon as this one has closed
+			PostMessage(WM_CLOSE);
+		}
+		else if (dwError != ERROR_CANCELLED)
+		{
+			MessageBox(_T("IntelliTask could not be restarted as administrator."), _T("IntelliTask"), MB_OK | MB_ICONWARNING);
+		}
+		return;
+	}
+
+	if (m_pProcessView != nullptr)
+	{
+		m_pProcessView->ReloadProcessDetails();
+	}
+}
+
+/**
+ * @brief Update the UI state for the Elevated Mode command
+ * 
+ * Checks the command while the elevated mode is in effect.
+ * 
+ * @param pCmdUI Pointer to the command UI object
+ */
+void CMainFrame::OnUpdateElevatedMode(CCmdUI *pCmdUI)
+{
+	pCmdUI->SetCheck(theApp.IsElevatedMode() ? 1 : 0);
 }
 
 /**
