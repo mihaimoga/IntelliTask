@@ -45,6 +45,8 @@ public:
 	afx_msg void OnTimer(UINT_PTR nIDEvent);
 	afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
 	afx_msg void OnDblClickEntry(NMHDR *pNMHDR, LRESULT *pResult);
+	afx_msg void OnProperties();
+	afx_msg void OnKillProcess();
 
 public:
 	void ResizeListCtrl();

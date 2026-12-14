@@ -66,10 +66,6 @@ protected:
 	afx_msg void OnUpdateViewCaptionBar(CCmdUI* pCmdUI);
 	afx_msg void OnOptions();
 	bool CreateCaptionBar();
-	afx_msg void OnProperties();
-	afx_msg void OnUpdateProperties(CCmdUI *pCmdUI);
-	afx_msg void OnKillProcess();
-	afx_msg void OnUpdateKillProcess(CCmdUI *pCmdUI);
 	afx_msg void OnElevatedMode();
 	afx_msg void OnUpdateElevatedMode(CCmdUI *pCmdUI);
 	afx_msg void OnDevices();

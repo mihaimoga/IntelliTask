@@ -155,6 +155,8 @@ BEGIN_MESSAGE_MAP(CProcessView, CMFCListView)
 	ON_WM_DESTROY()
 	ON_WM_CONTEXTMENU()
 	ON_NOTIFY(NM_DBLCLK, ID_MFCLISTCTRL, OnDblClickEntry)
+	ON_COMMAND(ID_PROPERTIES, &CProcessView::OnProperties)
+	ON_COMMAND(ID_KILL_PROCESS, &CProcessView::OnKillProcess)
 END_MESSAGE_MAP()
 
 /**
@@ -335,6 +337,105 @@ void CProcessView::OnContextMenu(CWnd* pWnd, CPoint point)
 		SetColumnVisible(nColumnID, !IsColumnVisible(nColumnID));
 	}
 }
+
+
+/**
+ * @brief Display the properties dialog for the selected process
+ *
+ * Shows the Windows properties dialog for the executable file of the currently selected process.
+ */
+void CProcessView::OnProperties()
+{
+	// === GET SELECTED PROCESS ===
+	// Get the selected list item
+	const int nListItem = GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
+	if (nListItem == -1)
+	{
+		return;
+	}
+
+	// Get the process data for the selected item
+	CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID((int)GetListCtrl().GetItemData(nListItem));
+	if (pProcessData == nullptr)
+	{
+		return;
+	}
+
+	// === DISPLAY PROPERTIES ===
+	// Get the file path of the process executable
+	CString sPathName{ pProcessData->GetFilePath() };
+	if (!sPathName.IsEmpty())
+	{
+		TRACE(_T("%s\n"), static_cast<LPCTSTR>(sPathName));
+
+		// Set up shell execute info structure
+		SHELLEXECUTEINFO sei;
+		memset(&sei, 0, sizeof(sei));
+		sei.cbSize = sizeof(sei);
+		sei.hwnd = AfxGetMainWnd()->GetSafeHwnd();
+		sei.nShow = SW_SHOW;
+		sei.lpFile = sPathName.GetBuffer(sPathName.GetLength());
+		sei.lpVerb = _T("properties");  // Show properties dialog
+		sei.fMask = SEE_MASK_INVOKEIDLIST;
+
+		// Execute the properties verb to show the properties dialog
+#pragma warning(suppress: 26486)
+		ShellExecuteEx(&sei);
+		sPathName.ReleaseBuffer();
+	}
+}
+
+/**
+ * @brief Terminate the selected process
+ *
+ * Opens the selected process with PROCESS_TERMINATE access and terminates it.
+ * Displays a confirmation message upon successful termination.
+ */
+void CProcessView::OnKillProcess()
+{
+	// === GET SELECTED PROCESS ===
+	// Get the selected list item
+	const int nListItem = GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
+	if (nListItem == -1)
+	{
+		return;
+	}
+
+	// Get the process data for the selected item
+	CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID((int)GetListCtrl().GetItemData(nListItem));
+	if (pProcessData == nullptr)
+	{
+		return;
+	}
+
+	// === TERMINATE PROCESS ===
+	// Open the process with terminate access, and the right to ask whether it is critical
+	DWORD dwDesiredAccess = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+	BOOL  bInheritHandle = FALSE;
+	HANDLE hProcess = OpenProcess(dwDesiredAccess, bInheritHandle, pProcessData->GetProcessID());
+
+	if (hProcess != NULL)
+	{
+		// The elevated mode can open the processes Windows needs, and ending one of them stops the system
+		BOOL bCritical = FALSE;
+		if (IsProcessCritical(hProcess, &bCritical) && bCritical)
+		{
+			MessageBox(_T("This process is critical for Windows, so it can not be terminated."), _T("IntelliTask"), MB_OK | MB_ICONWARNING);
+		}
+		// Attempt to terminate the process
+		else if (TerminateProcess(hProcess, (UINT)-1))
+		{
+			// Display success message
+			const CString& strName = pProcessData->GetFilePath().IsEmpty() ? pProcessData->GetFileName() : pProcessData->GetFilePath();
+			CString strMessage;
+			strMessage.Format(_T("%s has been terminated!"), static_cast<LPCTSTR>(strName));
+			MessageBox(strMessage, _T("IntelliTask"), MB_OK);
+		}
+		// Close the process handle
+		CloseHandle(hProcess);
+	}
+}
+
 
 /**
  * @brief Handle double-click notification on a list item
