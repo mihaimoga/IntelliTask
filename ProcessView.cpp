@@ -23,6 +23,9 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
  * - Incremental updates (only changed data is updated)
  * - CPU, memory, handle and thread monitoring, in the columns that the user chooses
  * - Process properties via double-click
+ * - Context menu, and the Delete key, for the commands of the selected process
+ * - Confirmation before a process, or a process together with its child processes, is ended
+ * - Search box that filters the list by PID, name, company and description
  * - Persistent choice and widths of the columns across sessions
  * 
  * PERFORMANCE NOTES:
@@ -40,8 +43,11 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #include "IntelliTask.h"
 #include "ProcessView.h"
 #include "MainFrame.h"
+#include "TextTools.h"
 
 #include <algorithm>
+#include <shlobj.h>
+#include <unordered_set>
 
 namespace
 {
@@ -103,6 +109,134 @@ namespace
 	{
 		return (nValue / nDivisor) + (((nValue % nDivisor) != 0) ? 1 : 0);
 	}
+
+	constexpr size_t MAX_LISTED_PROCESSES = 10;
+
+	UINT GetMenuFlags(bool bEnabled)
+	{
+		return MF_STRING | (bEnabled ? MF_ENABLED : MF_GRAYED);
+	}
+
+	ULONGLONG FileTimeToQuad(const FILETIME& ftTime)
+	{
+		return (static_cast<ULONGLONG>(ftTime.dwHighDateTime) << 32) | ftTime.dwLowDateTime;
+	}
+
+	// The text that Windows has for an error code, followed by the code: "Access is denied. (Error 5)"
+	CString GetErrorText(DWORD dwError)
+	{
+		// The shell reports the errors of Windows as HRESULT values, 0x8007 followed by the error
+		const bool bHResult = (dwError > 0xFFFF);
+		const DWORD dwMessageID = ((dwError & 0xFFFF0000) == 0x80070000) ? (dwError & 0xFFFF) : dwError;
+
+		CString strCode;
+		strCode.Format(bHResult ? _T("Error 0x%08lX") : _T("Error %lu"), dwError);
+
+		CString strText;
+		LPTSTR pszMessage = nullptr;
+		const DWORD dwLength = ::FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+			nullptr, dwMessageID, 0, reinterpret_cast<LPTSTR>(&pszMessage), 0, nullptr);
+		if (pszMessage != nullptr)
+		{
+			strText = CString(pszMessage, static_cast<int>(dwLength));
+			::LocalFree(pszMessage);
+			strText.Trim();
+		}
+
+		return strText.IsEmpty() ? strCode : (strText + _T(" (") + strCode + _T(")"));
+	}
+
+	struct CProcessHandleCloser
+	{
+		void operator()(HANDLE hProcess) const noexcept
+		{
+			::CloseHandle(hProcess);
+		}
+	};
+	using CProcessHandle = std::unique_ptr<void, CProcessHandleCloser>;
+
+	// A process that is about to be ended. It is opened before the user is asked, so the
+	// identifier cannot be given to another process while the user decides.
+	struct CEndTarget
+	{
+		DWORD dwProcessID = 0;
+		ULONGLONG nCreateTime = 0;
+		CString strName;
+		CString strPath;
+		CProcessHandle hProcess;
+		bool bGone = false;
+		DWORD dwError = ERROR_SUCCESS;
+	};
+
+	// "notepad.exe (PID 1234)"
+	CString DescribeProcess(const CEndTarget& pTarget)
+	{
+		CString strText;
+		if (pTarget.strName.IsEmpty())
+		{
+			strText.Format(_T("Process %lu"), pTarget.dwProcessID);
+		}
+		else
+		{
+			strText.Format(_T("%s (PID %lu)"), static_cast<LPCTSTR>(pTarget.strName), pTarget.dwProcessID);
+		}
+		return strText;
+	}
+
+	// A line for each process, as many as fit in a message, and the error that Windows gave when the lines are for processes that could not be ended
+	CString DescribeProcesses(const std::vector<const CEndTarget*>& arrTargets, bool bWithError)
+	{
+		CString strLines;
+		const size_t nListed = std::min<size_t>(arrTargets.size(), MAX_LISTED_PROCESSES);
+		for (size_t nTarget = 0; nTarget < nListed; ++nTarget)
+		{
+			strLines += DescribeProcess(*arrTargets[nTarget]);
+			if (bWithError)
+			{
+				strLines += _T(": ") + GetErrorText(arrTargets[nTarget]->dwError);
+			}
+			strLines += _T("\n");
+		}
+		if (arrTargets.size() > nListed)
+		{
+			CString strMore;
+			strMore.Format(_T("and %lu more\n"), static_cast<unsigned long>(arrTargets.size() - nListed));
+			strLines += strMore;
+		}
+		return strLines;
+	}
+
+	// Opens the process with the right to end it and to ask whether it is critical. A process that ended, or
+	// whose identifier was given to a newer process, is marked as gone, and the Windows error is kept when it cannot be opened.
+	void OpenTarget(CEndTarget& pTarget)
+	{
+		CProcessHandle hProcess(::OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pTarget.dwProcessID));
+		if (!hProcess)
+		{
+			const DWORD dwError = ::GetLastError();
+			// Windows answers with an invalid parameter for an identifier that does not exist
+			pTarget.bGone = (dwError == ERROR_INVALID_PARAMETER);
+			if (!pTarget.bGone)
+			{
+				pTarget.dwError = dwError;
+			}
+			return;
+		}
+
+		FILETIME ftCreate = {};
+		FILETIME ftExit = {};
+		FILETIME ftKernel = {};
+		FILETIME ftUser = {};
+		DWORD dwExitCode = STILL_ACTIVE;
+		if ((::GetProcessTimes(hProcess.get(), &ftCreate, &ftExit, &ftKernel, &ftUser) && (FileTimeToQuad(ftCreate) != pTarget.nCreateTime))
+			|| (::GetExitCodeProcess(hProcess.get(), &dwExitCode) && (dwExitCode != STILL_ACTIVE)))
+		{
+			pTarget.bGone = true;
+			return;
+		}
+
+		pTarget.hProcess = std::move(hProcess);
+	}
 }
 
 /**
@@ -147,7 +281,7 @@ CProcessView::~CProcessView()
  * @brief Message map for CProcessView
  * 
  * Maps Windows messages and notifications to their handler functions.
- * Handles sizing, timer events, destruction, the context menu of the header, and double-click notifications.
+ * Handles sizing, timer events, destruction, the context menu, the Delete key, the search box, and double-click notifications.
  */
 BEGIN_MESSAGE_MAP(CProcessView, CMFCListView)
 	ON_WM_SIZE()
@@ -155,6 +289,8 @@ BEGIN_MESSAGE_MAP(CProcessView, CMFCListView)
 	ON_WM_DESTROY()
 	ON_WM_CONTEXTMENU()
 	ON_NOTIFY(NM_DBLCLK, ID_MFCLISTCTRL, OnDblClickEntry)
+	ON_NOTIFY(LVN_KEYDOWN, ID_MFCLISTCTRL, OnKeyDownEntry)
+	ON_EN_CHANGE(IDC_PROCESS_SEARCH, &CProcessView::OnChangeSearch)
 	ON_COMMAND(ID_PROPERTIES, &CProcessView::OnProperties)
 	ON_COMMAND(ID_KILL_PROCESS, &CProcessView::OnKillProcess)
 END_MESSAGE_MAP()
@@ -201,6 +337,14 @@ void CProcessView::OnInitialUpdate()
 	if (!m_bInitialized)
 	{
 		m_bInitialized = true;
+
+		VERIFY(m_wndSearch.SubclassDlgItem(IDC_PROCESS_SEARCH, this));
+		m_wndSearch.SetCueBanner(_T("Name, PID, company or description"), TRUE);
+
+		// The list was sized before the search box existed
+		CRect rectClient;
+		GetClientRect(&rectClient);
+		LayoutControls(rectClient.Width(), rectClient.Height());
 
 		GetListCtrl().SetExtendedStyle(GetListCtrl().GetExtendedStyle()
 			| LVS_EX_DOUBLEBUFFER | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
@@ -250,6 +394,84 @@ void CProcessView::OnSize(UINT nType, int cx, int cy)
 }
 
 /**
+ * @brief Place the list below the search box
+ * 
+ * @param cx Width of the client area
+ * @param cy Height of the client area
+ */
+void CProcessView::LayoutControls(int cx, int cy)
+{
+	// The search box does not exist yet while the view is being created
+	int nListTop = 0;
+	const CWnd* pSearch = GetDlgItem(IDC_PROCESS_SEARCH);
+	if (pSearch != nullptr)
+	{
+		CRect rectSearch;
+		pSearch->GetWindowRect(&rectSearch);
+		ScreenToClient(&rectSearch);
+
+		// The same space between the search box and the list as the dialogs have between their controls
+		CRect rectGap(0, 0, 0, 4);
+		::MapDialogRect(m_hWnd, &rectGap);
+		nListTop = rectSearch.bottom + rectGap.bottom;
+	}
+
+	GetListCtrl().MoveWindow(0, nListTop, cx, std::max<int>(0, cy - nListTop));
+}
+
+/**
+ * @brief Keep the keys of the search box for the search box
+ * 
+ * Enter moves to the list, like in the search box of the dialogs, and Esc clears the search. The keys to cut, copy
+ * and paste are given to the search box before the accelerators of the frame window, which would take them and
+ * do nothing, because the process list has no edit commands.
+ * 
+ * @param pMsg The message to translate
+ * @return TRUE when the message was handled
+ */
+BOOL CProcessView::PreTranslateMessage(MSG* pMsg)
+{
+	if ((pMsg->message == WM_KEYDOWN) && (m_wndSearch.GetSafeHwnd() != nullptr) && (pMsg->hwnd == m_wndSearch.GetSafeHwnd()))
+	{
+		const bool bControl = (::GetKeyState(VK_CONTROL) < 0);
+		const bool bShift = (::GetKeyState(VK_SHIFT) < 0);
+		const bool bAlt = (::GetKeyState(VK_MENU) < 0);
+
+		if (!bControl && !bShift && !bAlt && (pMsg->wParam == VK_RETURN))
+		{
+			GetListCtrl().SetFocus();
+			return TRUE;
+		}
+
+		if (!bControl && !bShift && !bAlt && (pMsg->wParam == VK_ESCAPE))
+		{
+			if (m_strSearch.IsEmpty())
+			{
+				GetListCtrl().SetFocus();
+			}
+			else
+			{
+				m_wndSearch.SetWindowText(_T(""));
+			}
+			return TRUE;
+		}
+
+		const bool bCtrlKey = bControl && !bShift && !bAlt
+			&& ((pMsg->wParam == 'A') || (pMsg->wParam == 'C') || (pMsg->wParam == 'V') || (pMsg->wParam == 'X') || (pMsg->wParam == 'Z')
+				|| (pMsg->wParam == VK_INSERT));
+		const bool bShiftKey = bShift && !bControl && !bAlt && ((pMsg->wParam == VK_DELETE) || (pMsg->wParam == VK_INSERT));
+		if (bCtrlKey || bShiftKey)
+		{
+			::TranslateMessage(pMsg);
+			::DispatchMessage(pMsg);
+			return TRUE;
+		}
+	}
+
+	return CMFCListView::PreTranslateMessage(pMsg);
+}
+
+/**
  * @brief Timer event handler for periodic process list refresh
  * 
  * Called every second to update the process list with current data.
@@ -287,22 +509,133 @@ void CProcessView::OnTimer(UINT_PTR nIDEvent)
 	CMFCListView::OnTimer(nIDEvent);
 }
 
-// Right click on the header, or the context menu key, lets the user choose the columns
+// Right click on a process shows the commands for it, and right click on the header, or the context menu key, lets the user choose the columns
 void CProcessView::OnContextMenu(CWnd* pWnd, CPoint point)
 {
-	CMFCHeaderCtrl& pHeader = GetListCtrl().GetHeaderCtrl();
-	const bool bFromKeyboard = ((point.x == -1) && (point.y == -1));
-	if (!bFromKeyboard && ((pWnd == nullptr) || (pWnd->GetSafeHwnd() != pHeader.GetSafeHwnd())))
+	CSortListCtrl& pList = GetListCtrl();
+	CMFCHeaderCtrl& pHeader = pList.GetHeaderCtrl();
+	if ((pWnd != nullptr) && (pWnd->GetSafeHwnd() == pHeader.GetSafeHwnd()))
 	{
-		CMFCListView::OnContextMenu(pWnd, point);
+		ShowColumnMenu(point);
 		return;
 	}
 
+	if ((point.x == -1) && (point.y == -1))
+	{
+		// The menu key: the menu of the selected process, below its row
+		const int nItem = pList.GetNextItem(-1, LVNI_SELECTED);
+		if (nItem != -1)
+		{
+			pList.EnsureVisible(nItem, FALSE);
+			CRect rectItem;
+			pList.GetItemRect(nItem, &rectItem, LVIR_LABEL);
+			pList.ClientToScreen(&rectItem);
+			ShowProcessMenu(CPoint(rectItem.left, rectItem.bottom), static_cast<DWORD>(pList.GetItemData(nItem)));
+		}
+		else
+		{
+			CRect rectHeader;
+			pHeader.GetWindowRect(&rectHeader);
+			ShowColumnMenu(CPoint(rectHeader.left, rectHeader.bottom));
+		}
+		return;
+	}
+
+	if ((pWnd != nullptr) && (pWnd->GetSafeHwnd() == pList.GetSafeHwnd()))
+	{
+		LVHITTESTINFO pHitTest = {};
+		pHitTest.pt = point;
+		pList.ScreenToClient(&pHitTest.pt);
+		const int nItem = pList.SubItemHitTest(&pHitTest);
+		if (nItem != -1)
+		{
+			// The row under the pointer is the one the commands work on
+			pList.SetItemState(nItem, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+			ShowProcessMenu(point, static_cast<DWORD>(pList.GetItemData(nItem)));
+			return;
+		}
+	}
+
+	CMFCListView::OnContextMenu(pWnd, point);
+}
+
+void CProcessView::ShowColumnMenu(CPoint point)
+{
 	CMenu menu;
 	if (!menu.CreatePopupMenu())
 	{
 		return;
 	}
+	AppendColumnItems(menu);
+
+	RunColumnCommand(static_cast<UINT>(menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, this)));
+}
+
+// The commands of the process are not sent as messages: the identifiers of the columns are small numbers, which Windows also uses for its own commands
+void CProcessView::ShowProcessMenu(CPoint point, DWORD dwProcessID)
+{
+	// The list is refreshed while the menu is open, so only what the menu needs is kept
+	bool bHasPath = false;
+	{
+		const CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(dwProcessID);
+		if (pProcessData == nullptr)
+		{
+			return;
+		}
+		bHasPath = !pProcessData->GetFilePath().IsEmpty();
+	}
+	// The System Idle Process is not a process, and the others have a process to end
+	const bool bCanKill = (dwProcessID != 0);
+	const bool bHasChildren = bCanKill && (m_pSystemSnapshot.GetProcessTree(dwProcessID).size() > 1);
+
+	CMenu menu;
+	CMenu menuColumns;
+	if (!menu.CreatePopupMenu() || !menuColumns.CreatePopupMenu())
+	{
+		return;
+	}
+	AppendColumnItems(menuColumns);
+
+	menu.AppendMenu(GetMenuFlags(bHasPath), ID_PROPERTIES, _T("Properties"));
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(GetMenuFlags(bCanKill), ID_KILL_PROCESS, _T("Kill process\tDel"));
+	menu.AppendMenu(GetMenuFlags(bHasChildren), ID_KILL_PROCESS_TREE, _T("Kill process tree"));
+	menu.AppendMenu(MF_SEPARATOR);
+	menu.AppendMenu(GetMenuFlags(bHasPath), ID_OPEN_FILE_LOCATION, _T("Open file location"));
+	menu.AppendMenu(GetMenuFlags(bHasPath), ID_COPY_PATH, _T("Copy path"));
+	menu.AppendMenu(MF_SEPARATOR);
+	// The menu owns the submenu from here, and destroys it with itself
+	menu.AppendMenu(MF_STRING | MF_POPUP, reinterpret_cast<UINT_PTR>(menuColumns.Detach()), _T("Columns"));
+	menu.SetDefaultItem(ID_PROPERTIES);
+
+	const UINT nCommand = static_cast<UINT>(menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, this));
+	switch (nCommand)
+	{
+		case 0:
+			break;
+		case ID_PROPERTIES:
+			OnProperties();
+			break;
+		case ID_KILL_PROCESS:
+			OnKillProcess();
+			break;
+		case ID_KILL_PROCESS_TREE:
+			EndSelectedProcess(true);
+			break;
+		case ID_OPEN_FILE_LOCATION:
+			OpenFileLocation();
+			break;
+		case ID_COPY_PATH:
+			CopyPath();
+			break;
+		default:
+			RunColumnCommand(nCommand);
+			break;
+	}
+}
+
+void CProcessView::AppendColumnItems(CMenu& menu)
+{
 	for (int nColumnID = 0; nColumnID < PCOL_COUNT; ++nColumnID)
 	{
 		UINT nFlags = MF_STRING;
@@ -318,15 +651,10 @@ void CProcessView::OnContextMenu(CWnd* pWnd, CPoint point)
 	}
 	menu.AppendMenu(MF_SEPARATOR);
 	menu.AppendMenu(MF_STRING, COLUMN_COMMAND_RESET, _T("Reset Columns"));
+}
 
-	if (bFromKeyboard)
-	{
-		CRect rectHeader;
-		pHeader.GetWindowRect(&rectHeader);
-		point.SetPoint(rectHeader.left, rectHeader.bottom);
-	}
-
-	const UINT nCommand = static_cast<UINT>(menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, this));
+void CProcessView::RunColumnCommand(UINT nCommand)
+{
 	if (nCommand == COLUMN_COMMAND_RESET)
 	{
 		ResetColumns();
@@ -388,51 +716,274 @@ void CProcessView::OnProperties()
 /**
  * @brief Terminate the selected process
  *
- * Opens the selected process with PROCESS_TERMINATE access and terminates it.
- * Displays a confirmation message upon successful termination.
+ * The same as the Kill process command of the ribbon, the context menu and the Delete key: the user is asked,
+ * with the name of the process, before it is ended.
  */
 void CProcessView::OnKillProcess()
 {
-	// === GET SELECTED PROCESS ===
-	// Get the selected list item
-	const int nListItem = GetListCtrl().GetNextItem(-1, LVIS_SELECTED | LVIS_FOCUSED);
-	if (nListItem == -1)
+	EndSelectedProcess(false);
+}
+
+/**
+ * @brief Handle a key pressed in the list
+ *
+ * The Delete key ends the selected process, like the Kill process command.
+ *
+ * @param pNMHDR Pointer to the notification, of type NMLVKEYDOWN
+ * @param pResult Pointer to result value (set to 0)
+ */
+void CProcessView::OnKeyDownEntry(NMHDR* pNMHDR, LRESULT* pResult)
+{
+	const LPNMLVKEYDOWN pKeyDown = reinterpret_cast<LPNMLVKEYDOWN>(pNMHDR);
+	if (pResult != nullptr) *pResult = 0;
+
+	// Shift, Ctrl and Alt with the Delete key are other commands
+	if ((pKeyDown->wVKey == VK_DELETE) && (::GetKeyState(VK_SHIFT) >= 0) && (::GetKeyState(VK_CONTROL) >= 0) && (::GetKeyState(VK_MENU) >= 0))
+	{
+		OnKillProcess();
+	}
+}
+
+/**
+ * @brief End the selected process, and the processes it started when bTree is true
+ *
+ * The processes are opened first: the handle keeps the identifier of the process while the user answers, and tells
+ * whether the process is critical for Windows. Nothing is ended before the user confirms it, and the error that Windows gives
+ * is shown for each process that could not be ended. The processes that the selected one started are found with the
+ * parent process identifiers of the snapshot, and they are ended after their parents, so that a parent does not start
+ * them again.
+ *
+ * @param bTree true to end the processes the selected process started as well
+ */
+void CProcessView::EndSelectedProcess(bool bTree)
+{
+	DWORD dwProcessID = 0;
+	if (!GetSelectedProcessID(dwProcessID))
 	{
 		return;
 	}
 
-	// Get the process data for the selected item
-	CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID((int)GetListCtrl().GetItemData(nListItem));
-	if (pProcessData == nullptr)
+	if (dwProcessID == 0)
 	{
+		MessageBox(_T("System Idle Process shows the time that the processors do nothing. It is not a process, so it can not be terminated."), _T("IntelliTask"), MB_OK | MB_ICONINFORMATION);
 		return;
 	}
 
-	// === TERMINATE PROCESS ===
-	// Open the process with terminate access, and the right to ask whether it is critical
-	DWORD dwDesiredAccess = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
-	BOOL  bInheritHandle = FALSE;
-	HANDLE hProcess = OpenProcess(dwDesiredAccess, bInheritHandle, pProcessData->GetProcessID());
-
-	if (hProcess != NULL)
+	// The list is refreshed while the user answers, so what is needed is copied from the snapshot now
+	std::vector<DWORD> arrProcessIDs;
+	if (bTree)
 	{
-		// The elevated mode can open the processes Windows needs, and ending one of them stops the system
+		arrProcessIDs = m_pSystemSnapshot.GetProcessTree(dwProcessID);
+	}
+	else if (m_pSystemSnapshot.GetProcessID(dwProcessID) != nullptr)
+	{
+		arrProcessIDs.push_back(dwProcessID);
+	}
+
+	std::vector<CEndTarget> arrTargets;
+	arrTargets.reserve(arrProcessIDs.size());
+	for (const DWORD dwTargetID : arrProcessIDs)
+	{
+		const CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(dwTargetID);
+		if (pProcessData == nullptr)
+		{
+			continue;
+		}
+
+		CEndTarget& pTarget = arrTargets.emplace_back();
+		pTarget.dwProcessID = dwTargetID;
+		pTarget.nCreateTime = pProcessData->GetCreateTime();
+		pTarget.strName = pProcessData->GetFileName();
+		pTarget.strPath = pProcessData->GetFilePath();
+		OpenTarget(pTarget);
+	}
+
+	// A process that ended in the meantime has nothing left to end, and the row of it goes away with the next refresh
+	if (arrTargets.empty() || arrTargets.front().bGone)
+	{
+		return;
+	}
+	arrTargets.erase(std::remove_if(arrTargets.begin(), arrTargets.end(), [](const CEndTarget& pTarget) { return pTarget.bGone; }), arrTargets.end());
+
+	// The first process is the selected one, the others are the processes it started
+	const CString strRoot = DescribeProcess(arrTargets.front());
+	const CString strRootName = arrTargets.front().strPath.IsEmpty() ? arrTargets.front().strName : arrTargets.front().strPath;
+	const size_t nChildren = arrTargets.size() - 1;
+
+	// There is nothing to ask when the selected process cannot even be opened
+	if (!arrTargets.front().hProcess)
+	{
+		CString strMessage;
+		strMessage.Format(_T("%s could not be terminated.\n\n%s"), static_cast<LPCTSTR>(strRoot), static_cast<LPCTSTR>(GetErrorText(arrTargets.front().dwError)));
+		MessageBox(strMessage, _T("IntelliTask"), MB_OK | MB_ICONERROR);
+		return;
+	}
+
+	// The elevated mode can open the processes Windows needs, and ending one of them stops the system
+	for (const CEndTarget& pTarget : arrTargets)
+	{
 		BOOL bCritical = FALSE;
-		if (IsProcessCritical(hProcess, &bCritical) && bCritical)
+		if (pTarget.hProcess && ::IsProcessCritical(pTarget.hProcess.get(), &bCritical) && bCritical)
 		{
-			MessageBox(_T("This process is critical for Windows, so it can not be terminated."), _T("IntelliTask"), MB_OK | MB_ICONWARNING);
-		}
-		// Attempt to terminate the process
-		else if (TerminateProcess(hProcess, (UINT)-1))
-		{
-			// Display success message
-			const CString& strName = pProcessData->GetFilePath().IsEmpty() ? pProcessData->GetFileName() : pProcessData->GetFilePath();
 			CString strMessage;
-			strMessage.Format(_T("%s has been terminated!"), static_cast<LPCTSTR>(strName));
-			MessageBox(strMessage, _T("IntelliTask"), MB_OK);
+			if (pTarget.dwProcessID == dwProcessID)
+			{
+				strMessage.Format(_T("%s is critical for Windows, so it can not be terminated."), static_cast<LPCTSTR>(strRoot));
+			}
+			else
+			{
+				strMessage.Format(_T("%s is critical for Windows, so %s and the processes it started can not be terminated. No process has been terminated."),
+					static_cast<LPCTSTR>(DescribeProcess(pTarget)), static_cast<LPCTSTR>(strRoot));
+			}
+			MessageBox(strMessage, _T("IntelliTask"), MB_OK | MB_ICONWARNING);
+			return;
 		}
-		// Close the process handle
-		CloseHandle(hProcess);
+	}
+
+	// === ASK THE USER ===
+	CString strQuestion;
+	if (nChildren == 0)
+	{
+		strQuestion.Format(_T("Do you want to terminate %s?"), static_cast<LPCTSTR>(strRoot));
+		if (!arrTargets.front().strPath.IsEmpty())
+		{
+			strQuestion += _T("\n\n") + arrTargets.front().strPath;
+		}
+		strQuestion += _T("\n\nAny unsaved data of the process will be lost.");
+	}
+	else
+	{
+		if (nChildren == 1)
+		{
+			strQuestion.Format(_T("Do you want to terminate %s and the process it started?"), static_cast<LPCTSTR>(strRoot));
+		}
+		else
+		{
+			strQuestion.Format(_T("Do you want to terminate %s and the %lu processes it started?"), static_cast<LPCTSTR>(strRoot), static_cast<unsigned long>(nChildren));
+		}
+
+		std::vector<const CEndTarget*> arrChildren;
+		for (size_t nTarget = 1; nTarget < arrTargets.size(); ++nTarget)
+		{
+			arrChildren.push_back(&arrTargets[nTarget]);
+		}
+		strQuestion += _T("\n\n") + DescribeProcesses(arrChildren, false) + _T("\nAny unsaved data of these processes will be lost.");
+	}
+	if (MessageBox(strQuestion, _T("IntelliTask"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+	{
+		return;
+	}
+
+	// === TERMINATE THE PROCESSES ===
+	// IntelliTask ends itself last, because nothing can be done after that
+	const DWORD dwOwnProcessID = ::GetCurrentProcessId();
+	const auto itOwn = std::find_if(arrTargets.begin(), arrTargets.end(), [dwOwnProcessID](const CEndTarget& pTarget) { return pTarget.dwProcessID == dwOwnProcessID; });
+	if (itOwn != arrTargets.end())
+	{
+		std::rotate(itOwn, itOwn + 1, arrTargets.end());
+	}
+
+	for (CEndTarget& pTarget : arrTargets)
+	{
+		if (!pTarget.hProcess)
+		{
+			continue;
+		}
+
+		if (!::TerminateProcess(pTarget.hProcess.get(), static_cast<UINT>(-1)))
+		{
+			// The process may have ended by itself while the user was answering
+			const DWORD dwError = ::GetLastError();
+			DWORD dwExitCode = STILL_ACTIVE;
+			if (!::GetExitCodeProcess(pTarget.hProcess.get(), &dwExitCode) || (dwExitCode == STILL_ACTIVE))
+			{
+				pTarget.dwError = dwError;
+			}
+		}
+
+		// A process that has ended stays in the list as long as a handle to it is open
+		pTarget.hProcess.reset();
+	}
+
+	// === REPORT ===
+	std::vector<const CEndTarget*> arrFailed;
+	for (const CEndTarget& pTarget : arrTargets)
+	{
+		if (pTarget.dwError != ERROR_SUCCESS)
+		{
+			arrFailed.push_back(&pTarget);
+		}
+	}
+
+	CString strMessage;
+	if (arrFailed.empty())
+	{
+		if (nChildren == 0)
+		{
+			strMessage.Format(_T("%s has been terminated!"), static_cast<LPCTSTR>(strRootName));
+		}
+		else if (nChildren == 1)
+		{
+			strMessage.Format(_T("%s and the process it started have been terminated!"), static_cast<LPCTSTR>(strRootName));
+		}
+		else
+		{
+			strMessage.Format(_T("%s and the %lu processes it started have been terminated!"), static_cast<LPCTSTR>(strRootName), static_cast<unsigned long>(nChildren));
+		}
+		MessageBox(strMessage, _T("IntelliTask"), MB_OK);
+	}
+	else
+	{
+		if (arrTargets.size() == 1)
+		{
+			strMessage.Format(_T("%s could not be terminated.\n\n%s"), static_cast<LPCTSTR>(strRoot), static_cast<LPCTSTR>(GetErrorText(arrFailed.front()->dwError)));
+		}
+		else
+		{
+			strMessage.Format(_T("%lu of the %lu processes could not be terminated:\n\n"), static_cast<unsigned long>(arrFailed.size()), static_cast<unsigned long>(arrTargets.size()));
+			strMessage += DescribeProcesses(arrFailed, true);
+		}
+		MessageBox(strMessage, _T("IntelliTask"), MB_OK | MB_ICONERROR);
+	}
+}
+
+/**
+ * @brief Open the folder of the executable file of the selected process, with the file selected
+ */
+void CProcessView::OpenFileLocation()
+{
+	const CString strPath = GetSelectedFilePath();
+	if (strPath.IsEmpty())
+	{
+		return;
+	}
+
+	PIDLIST_ABSOLUTE pItemID = nullptr;
+	HRESULT hr = ::SHParseDisplayName(strPath, nullptr, &pItemID, 0, nullptr);
+	if (SUCCEEDED(hr))
+	{
+		// Without the items to select, the item is the one that is selected in its folder
+		hr = ::SHOpenFolderAndSelectItems(pItemID, 0, nullptr, 0);
+		::CoTaskMemFree(pItemID);
+	}
+
+	if (FAILED(hr))
+	{
+		CString strMessage;
+		strMessage.Format(_T("The folder of %s could not be opened.\n\n%s"), static_cast<LPCTSTR>(strPath), static_cast<LPCTSTR>(GetErrorText(static_cast<DWORD>(hr))));
+		MessageBox(strMessage, _T("IntelliTask"), MB_OK | MB_ICONERROR);
+	}
+}
+
+/**
+ * @brief Copy the path of the executable file of the selected process to the clipboard
+ */
+void CProcessView::CopyPath()
+{
+	const CString strPath = GetSelectedFilePath();
+	if (!strPath.IsEmpty())
+	{
+		copyTextToClipboard(m_hWnd, strPath);
 	}
 }
 
@@ -504,6 +1055,7 @@ void CProcessView::ReloadProcessDetails()
 	m_pSystemSnapshot.ReloadStaticInfo();
 
 	GetListCtrl().SetRedraw(FALSE);
+	SyncRows();
 	UpdateCells();
 	GetListCtrl().Resort();
 	GetListCtrl().SetRedraw(TRUE);
@@ -611,30 +1163,104 @@ void CProcessView::RebuildColumns()
 	pList.UpdateWindow();
 }
 
-// Writes a row, with all the chosen columns, for every process of the snapshot
+// Writes a row, with all the chosen columns, for every process of the snapshot that matches the search
 void CProcessView::FillList()
+{
+	GetListCtrl().DeleteAllItems();
+
+	for (const auto& pItem : m_pSystemSnapshot.GetProcesses())
+	{
+		if (MatchesFilter(*pItem.second))
+		{
+			InsertProcessRow(*pItem.second);
+		}
+	}
+}
+
+void CProcessView::InsertProcessRow(CProcessData& pData)
 {
 	CSortListCtrl& pList = GetListCtrl();
 	const std::vector<int>& arrColumnIDs = pList.m_arrColumnIDs;
 	const int nColumns = static_cast<int>(arrColumnIDs.size());
-
-	pList.DeleteAllItems();
 	if (nColumns == 0)
 	{
 		return;
 	}
 
+	// The item data of a row is the identifier of its process
+	const int nItem = pList.InsertItem(LVIF_TEXT | LVIF_PARAM, pList.GetItemCount(), GetCellText(pData, arrColumnIDs[0]), 0, 0, 0, static_cast<LPARAM>(pData.GetProcessID()));
+	for (int nColumn = 1; nColumn < nColumns; ++nColumn)
+	{
+		pList.SetItemText(nItem, nColumn, GetCellText(pData, arrColumnIDs[nColumn]));
+	}
+	pData.ClearChanged();
+}
+
+// Every word of the search is found in the PID, the name, the company or the description, in upper or lower case
+bool CProcessView::MatchesFilter(const CProcessData& pData) const
+{
+	if (m_strSearch.IsEmpty())
+	{
+		return true;
+	}
+
+	CString strText;
+	strText.Format(_T("%lu\t%s\t%s\t%s"), pData.GetProcessID(), static_cast<LPCTSTR>(pData.GetFileName()),
+		static_cast<LPCTSTR>(pData.GetCompany()), static_cast<LPCTSTR>(pData.GetDescription()));
+	return matchesSearch(strText, m_strSearch) != FALSE;
+}
+
+// Removes the rows that do not match the search, or whose process has ended, and adds the rows of the processes that match and have none
+void CProcessView::SyncRows()
+{
+	CSortListCtrl& pList = GetListCtrl();
+
+	std::unordered_set<DWORD> setShown;
+	for (int nItem = pList.GetItemCount() - 1; nItem >= 0; --nItem)
+	{
+		const DWORD dwProcessID = static_cast<DWORD>(pList.GetItemData(nItem));
+		const CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(dwProcessID);
+		if ((pProcessData != nullptr) && MatchesFilter(*pProcessData))
+		{
+			setShown.insert(dwProcessID);
+		}
+		else
+		{
+			pList.DeleteItem(nItem);
+		}
+	}
+
 	for (const auto& pItem : m_pSystemSnapshot.GetProcesses())
 	{
-		CProcessData& pData = *pItem.second;
-
-		// The item data of a row is the identifier of its process
-		const int nItem = pList.InsertItem(LVIF_TEXT | LVIF_PARAM, pList.GetItemCount(), GetCellText(pData, arrColumnIDs[0]), 0, 0, 0, static_cast<LPARAM>(pData.GetProcessID()));
-		for (int nColumn = 1; nColumn < nColumns; ++nColumn)
+		if ((setShown.find(pItem.first) == setShown.end()) && MatchesFilter(*pItem.second))
 		{
-			pList.SetItemText(nItem, nColumn, GetCellText(pData, arrColumnIDs[nColumn]));
+			InsertProcessRow(*pItem.second);
 		}
-		pData.ClearChanged();
+	}
+}
+
+// Shows the processes that match the search, in the order of the list, and keeps the selected process selected when it is still shown
+void CProcessView::ApplyFilter()
+{
+	CSortListCtrl& pList = GetListCtrl();
+
+	pList.SetRedraw(FALSE);
+	SyncRows();
+	pList.Resort();
+	ResizeListCtrl();
+	pList.SetRedraw(TRUE);
+	pList.Invalidate();
+	pList.UpdateWindow();
+}
+
+void CProcessView::OnChangeSearch()
+{
+	CString strSearch;
+	m_wndSearch.GetWindowText(strSearch);
+	if (strSearch != m_strSearch)
+	{
+		m_strSearch = strSearch;
+		ApplyFilter();
 	}
 }
 
@@ -661,7 +1287,11 @@ void CProcessView::UpdateList()
 	// All the columns of a new process are marked as changed, so the cells are written below
 	for (const DWORD dwProcessID : m_pSystemSnapshot.GetAdded())
 	{
-		pList.InsertItem(LVIF_TEXT | LVIF_PARAM, pList.GetItemCount(), _T(""), 0, 0, 0, static_cast<LPARAM>(dwProcessID));
+		const CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(dwProcessID);
+		if ((pProcessData != nullptr) && MatchesFilter(*pProcessData))
+		{
+			pList.InsertItem(LVIF_TEXT | LVIF_PARAM, pList.GetItemCount(), _T(""), 0, 0, 0, static_cast<LPARAM>(dwProcessID));
+		}
 	}
 
 	UpdateCells();
@@ -757,6 +1387,20 @@ bool CProcessView::GetSelectedProcessID(DWORD& dwProcessID)
 	}
 	dwProcessID = static_cast<DWORD>(GetListCtrl().GetItemData(nItem));
 	return true;
+}
+
+CString CProcessView::GetSelectedFilePath()
+{
+	DWORD dwProcessID = 0;
+	if (GetSelectedProcessID(dwProcessID))
+	{
+		const CProcessData* pProcessData = m_pSystemSnapshot.GetProcessID(dwProcessID);
+		if (pProcessData != nullptr)
+		{
+			return pProcessData->GetFilePath();
+		}
+	}
+	return CString();
 }
 
 void CProcessView::SelectProcess(DWORD dwProcessID)

@@ -40,11 +40,14 @@ public:
 
 public:
 	virtual void OnInitialUpdate();
+	virtual BOOL PreTranslateMessage(MSG* pMsg);
 	afx_msg void OnDestroy();
 	afx_msg void OnSize(UINT nType, int cx, int cy);
 	afx_msg void OnTimer(UINT_PTR nIDEvent);
 	afx_msg void OnContextMenu(CWnd* pWnd, CPoint point);
 	afx_msg void OnDblClickEntry(NMHDR *pNMHDR, LRESULT *pResult);
+	afx_msg void OnKeyDownEntry(NMHDR* pNMHDR, LRESULT* pResult);
+	afx_msg void OnChangeSearch();
 	afx_msg void OnProperties();
 	afx_msg void OnKillProcess();
 
@@ -69,6 +72,7 @@ public:
 	UINT m_nRefreshTimerID;
 
 protected:
+	virtual void LayoutControls(int cx, int cy);
 	void LoadColumnSettings();
 	void SaveColumnWidths();
 	void CreateColumns();
@@ -80,12 +84,31 @@ protected:
 	int GetFillColumn();
 	int FindProcessItem(DWORD dwProcessID);
 	bool GetSelectedProcessID(DWORD& dwProcessID);
+	CString GetSelectedFilePath();
 	void SelectProcess(DWORD dwProcessID);
 	CString GetCellText(const CProcessData& pData, int nColumnID);
+
+	// The search box shows only the processes whose PID, name, company or description contain every word typed
+	bool MatchesFilter(const CProcessData& pData) const;
+	void InsertProcessRow(CProcessData& pData);
+	void SyncRows();
+	void ApplyFilter();
+
+	// Ends the selected process after the user confirmed it, and the processes it started when bTree is true
+	void EndSelectedProcess(bool bTree);
+	void OpenFileLocation();
+	void CopyPath();
+
+	void ShowColumnMenu(CPoint point);
+	void ShowProcessMenu(CPoint point, DWORD dwProcessID);
+	void AppendColumnItems(CMenu& menu);
+	void RunColumnCommand(UINT nCommand);
 
 protected:
 	DWORD m_dwVisibleColumns;
 	int m_arrColumnWidths[PCOL_COUNT];
+	CEdit m_wndSearch;
+	CString m_strSearch;
 
 	DECLARE_MESSAGE_MAP()
 };

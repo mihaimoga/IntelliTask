@@ -8,6 +8,9 @@
 #define HID_PROPERTIES                          0x18003
 #define HID_KILL_PROCESS                        0x18004
 #define HID_ELEVATED_MODE                       0x18012
+#define HID_KILL_PROCESS_TREE                   0x18013
+#define HID_OPEN_FILE_LOCATION                  0x18014
+#define HID_COPY_PATH                           0x18015
  
 // Prompts (IDP_*) 
 #define HIDP_OLE_INIT_FAILED                    0x30064

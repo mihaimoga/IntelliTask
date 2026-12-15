@@ -75,6 +75,7 @@ public:
 public:
 	DWORD GetProcessID() const { return m_dwProcessID; }
 	DWORD GetParentProcessID() const { return m_dwParentProcessID; }
+	ULONGLONG GetCreateTime() const { return m_nCreateTime; }
 	DOUBLE GetProcessorUsage() const { return m_pCpuUsage.GetUsage(); }
 	ULONGLONG GetWorkingSet() const { return m_nWorkingSet; }
 	ULONGLONG GetPrivateBytes() const { return m_nPrivateBytes; }
@@ -148,6 +149,9 @@ public:
 	int GetSize() const { return static_cast<int>(m_mapProcesses.size()); }
 	const CProcessMap& GetProcesses() const { return m_mapProcesses; }
 	CProcessData* GetProcessID(DWORD dwProcessID) const;
+
+	// The process and all the processes it started, directly or not; the process comes first and every process comes after its parent
+	std::vector<DWORD> GetProcessTree(DWORD dwProcessID) const;
 
 	// Reads all the processes with a single query; keeps the previous data and returns false if Windows fails
 	bool Refresh();

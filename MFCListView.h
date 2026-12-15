@@ -48,6 +48,10 @@ public:
 	CSortListCtrl& GetListCtrl() { return m_mfcListCtrl; }
 
 protected:
+	// Places the list in the client area; a view with other controls puts them around the list
+	virtual void LayoutControls(int cx, int cy);
+
+protected:
 	CSortListCtrl m_mfcListCtrl;
 
 	DECLARE_MESSAGE_MAP()

@@ -68,7 +68,7 @@ int CMFCListView::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	if (CFormView::OnCreate(lpCreateStruct) == -1)
 		return -1;
 
-	if (!m_mfcListCtrl.Create(WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL, CRect(0, 0, 0, 0), this, ID_MFCLISTCTRL))
+	if (!m_mfcListCtrl.Create(WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SHOWSELALWAYS | LVS_SINGLESEL, CRect(0, 0, 0, 0), this, ID_MFCLISTCTRL))
 		return -1;
 
 	return 0;
@@ -86,13 +86,28 @@ void CMFCListView::OnSize(UINT nType, int cx, int cy)
 	CFormView::OnSize(nType, cx, cy);
 
 	if (m_mfcListCtrl.GetSafeHwnd() != nullptr)
-		m_mfcListCtrl.MoveWindow(0, 0, cx, cy);
+		LayoutControls(cx, cy);
+}
+
+void CMFCListView::LayoutControls(int cx, int cy)
+{
+	m_mfcListCtrl.MoveWindow(0, 0, cx, cy);
 }
 
 BOOL CMFCListView::OnEraseBkgnd(CDC* pDC)
 {
-	UNREFERENCED_PARAMETER(pDC);
-	// return CFormView::OnEraseBkgnd(pDC);
+	if (m_mfcListCtrl.GetSafeHwnd() == nullptr)
+		return CFormView::OnEraseBkgnd(pDC);
+
+	// The list covers the view apart from the area around it, so the list is not erased to be painted again
+	CRect rcList;
+	m_mfcListCtrl.GetWindowRect(rcList);
+	ScreenToClient(rcList);
+
+	const int nSavedDC = pDC->SaveDC();
+	pDC->ExcludeClipRect(rcList);
+	CFormView::OnEraseBkgnd(pDC);
+	pDC->RestoreDC(nSavedDC);
 
 	return TRUE;
 }

@@ -19,6 +19,7 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 #include <sddl.h>
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 /**
  * @brief Dynamic class implementation macro for CProcessData
@@ -761,6 +762,63 @@ CProcessData* CSystemSnapshot::GetProcessID(DWORD dwProcessID) const
 {
 	const auto it = m_mapProcesses.find(dwProcessID);
 	return (it != m_mapProcesses.end()) ? it->second.get() : nullptr;
+}
+
+/**
+ * @brief Collects a process and all the processes it started, directly or through other processes
+ * 
+ * @param dwProcessID The identifier of the process at the root of the tree
+ * 
+ * @note Windows keeps the parent identifier of a process after the parent ended, and can give that
+ * identifier to a new process. A process counts as a child only when its parent is in the snapshot and
+ * was created before it, so the processes of an ended parent are not taken for the children of a new one.
+ * 
+ * @return The process first, then its descendants, so every process comes after its parent;
+ * empty if the process is not in the snapshot
+ */
+std::vector<DWORD> CSystemSnapshot::GetProcessTree(DWORD dwProcessID) const
+{
+	std::vector<DWORD> arrTree;
+	if (GetProcessID(dwProcessID) == nullptr)
+	{
+		return arrTree;
+	}
+
+	std::unordered_map<DWORD, std::vector<DWORD>> mapChildren;
+	for (const auto& pItem : m_mapProcesses)
+	{
+		const CProcessData& pChild = *pItem.second;
+		if (pChild.m_dwProcessID == pChild.m_dwParentProcessID)
+		{
+			continue;
+		}
+
+		const CProcessData* pParent = GetProcessID(pChild.m_dwParentProcessID);
+		if ((pParent != nullptr) && (pChild.m_nCreateTime >= pParent->m_nCreateTime))
+		{
+			mapChildren[pChild.m_dwParentProcessID].push_back(pChild.m_dwProcessID);
+		}
+	}
+
+	std::unordered_set<DWORD> setSeen{ dwProcessID };
+	arrTree.push_back(dwProcessID);
+	for (size_t nIndex = 0; nIndex < arrTree.size(); ++nIndex)
+	{
+		const auto it = mapChildren.find(arrTree[nIndex]);
+		if (it == mapChildren.end())
+		{
+			continue;
+		}
+
+		for (const DWORD dwChildID : it->second)
+		{
+			if (setSeen.insert(dwChildID).second)
+			{
+				arrTree.push_back(dwChildID);
+			}
+		}
+	}
+	return arrTree;
 }
 
 /**
