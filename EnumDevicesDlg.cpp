@@ -18,7 +18,6 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #include "stdafx.h"
 #include "IntelliTask.h"
-#include "afxdialogex.h"
 #include "EnumDevicesDlg.h"
 #include "TextTools.h"
 
@@ -115,6 +114,8 @@ BOOL CEnumDevicesDlg::OnInitDialog()
 		CenterWindow();
 		UpdateWindow();
 	}
+	// MoveWindow(CRect(0, 0, 814, 607));
+	// CenterWindow();
 
 	return TRUE;  // return TRUE unless you set the focus to a control
 	// EXCEPTION: OCX Property Pages should return FALSE

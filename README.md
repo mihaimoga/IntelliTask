@@ -36,7 +36,9 @@ The _IntelliTask_ menu features the application's most important functions:
 - **Properties**: Shows file properties.
 - **Kill process**: Ends the selected process after you confirm it, and shows the error text of Windows when it cannot be ended. A critical system process is not ended, because that would stop Windows. The same command is in the context menu of the process list, and the `Delete` key does the same.
 - **Device Manager**: Shows local computer devices, with a search box and buttons to copy or save the details of the selected device.
+![DeviceManager.png](DeviceManager.png)
 - **Installed Programs**: Shows computer installed programs (64-bit, 32-bit and current user) with their version, publisher, install date and size, sortable columns, a search box and a button to save the list as a CSV file.
+![InstalledPrograms.png](InstalledPrograms.png)
 - **Elevated mode**: Shows more of the system processes. It needs administrator rights, so when _IntelliTask_ does not run as administrator, it offers to restart itself as administrator.
 
 ## The process list
