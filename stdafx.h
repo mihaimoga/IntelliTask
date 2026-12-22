@@ -1,4 +1,4 @@
-/* Copyright (C) 2012-2026 Stefan-Mihai MOGA
+/* Copyright (C) 2012-2027 Stefan-Mihai MOGA
 This file is part of IntelliTask application developed by Stefan-Mihai MOGA.
 IntelliTask is an alternative Windows version to the famous Task Manager!
 
@@ -107,4 +107,4 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #define INSTALLER_URL _T("https://www.moga.doctor/freeware/IntelliTaskSetup.msi")
 #define APPLICATION_URL _T("https://www.moga.doctor/freeware/IntelliTask.xml")
-#define USER_MANUAL_URL _T("https://www.moga.doctor/intellitask/")
+#define USER_MANUAL_URL _T("https://www.moga.doctor/freeware/IntelliTask.html")
