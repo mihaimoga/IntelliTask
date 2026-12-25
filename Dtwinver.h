@@ -96,7 +96,7 @@ to maintain a single distribution point for the source code.
 #define COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MESSAGING      0x80000000 //NOLINT(modernize-macro-to-enum)
 
 #define COSVERSION_SUITE2_ESSENTIAL_BUSINESS_SERVER_SECURITY      0x00000001 //NOLINT(modernize-macro-to-enum)
-#define COSVERSION_SUITE2_CLUSTER_SERVER                          0x00000002 //NOLINT(modernize-macro-to-enum)
+#define COSVERSION_SUITE2_HPC                                     0x00000002 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE2_SMALLBUSINESS_PREMIUM                   0x00000004 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE2_STORAGE_EXPRESS_SERVER                  0x00000008 //NOLINT(modernize-macro-to-enum)
 #define COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER                0x00000010 //NOLINT(modernize-macro-to-enum)
@@ -425,24 +425,18 @@ public:
 	_Success_(return != FALSE) BOOL IsWindowsServer2008R2DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2012(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2012Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2012Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2012R2(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2012R2Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012R2Update(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012R2Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2012R2Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012R2Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2012R2DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2016(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2016Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2016Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2016Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2016Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2016DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServerVersion1709(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
@@ -454,35 +448,27 @@ public:
 	_Success_(return != FALSE) BOOL IsWindowsServerVersion20H2(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2019(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2019Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2019Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2019Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2019Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2019DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2019ActiveDevelopmentBranch(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2022(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2022Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2022Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2022Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2022Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2022DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2022ActiveDevelopmentBranch(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServerVersion23H2(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2025(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2025Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2025Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2025Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2025Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2025DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2025ActiveDevelopmentBranch(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServerVersion24H2(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
 	_Success_(return != FALSE) BOOL IsWindowsServer2028(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2028Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2028Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
-	_Success_(return != FALSE) BOOL IsWindowsServer2028Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2028Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 	_Success_(return != FALSE) BOOL IsWindowsServer2028DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying);
 
@@ -530,7 +516,7 @@ public:
 	_Success_(return != FALSE) BOOL IsEssentialBusinessServerManagement(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsEssentialBusinessServerMessaging(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsEssentialBusinessServerSecurity(_In_ LPCOS_VERSION_INFO lpVersionInformation);
-	_Success_(return != FALSE) BOOL IsClusterServer(_In_ LPCOS_VERSION_INFO lpVersionInformation);
+	_Success_(return != FALSE) BOOL IsHPC(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsStorageServer(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsEnterpriseStorageServer(_In_ LPCOS_VERSION_INFO lpVersionInformation);
 	_Success_(return != FALSE) BOOL IsExpressStorageServer(_In_ LPCOS_VERSION_INFO lpVersionInformation);

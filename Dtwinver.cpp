@@ -538,6 +538,9 @@ History: PJN / 24-02-1997 A number of updates including support for NT 3.1,
                           5. Provided a new IsWindowsServer2028Datacenter method.
                           6. Provided a new IsWindowsServer2028DomainController method.
          PJN / 10-12-2026 1. Renamed "IsWindowsXPPersonal" method to "IsWindowsXPHome".
+         PJN / 24-12-2026 1. Renamed "IsClusterServer" method to "IsWindowsHPC".
+                          2. Removed "IsWindowsServerXXXXEnterprise" methods after Server 2008 R2.
+                          3. Removed "IsWindowsServerXXXXWeb" methods after Server 2008 R2.
 
 Copyright (c) 1997 - 2026 by PJ Naughter (Web: www.naughter.com, Email: pjna@naughter.com)
 
@@ -1589,87 +1592,87 @@ COSVersion::PROCESSOR_TYPE COSVersion::MapProcessorArchitecture(_In_ WORD wProce
 	//Map from the SYTEM_INFO wProcessorArchitecture defines to our equivalents
 	switch (wProcessorArchitecture)
 	{
-		case PROCESSOR_ARCHITECTURE_INTEL:
-		{
-			ProcessorType = X86_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_IA32_ON_WIN64:
-		{
-			ProcessorType = IA32_ON_WIN64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_MSIL:
-		{
-			ProcessorType = MSIL_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_MIPS:
-		{
-			ProcessorType = MIPS_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_ARM:
-		{
-			ProcessorType = ARM_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_SHX:
-		{
-			ProcessorType = SHX_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_ALPHA:
-		{
-			ProcessorType = ALPHA_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_ALPHA64:
-		{
-			ProcessorType = ALPHA64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_PPC:
-		{
-			ProcessorType = PPC_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_IA64:
-		{
-			ProcessorType = IA64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_AMD64:
-		{
-			ProcessorType = AMD64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_NEUTRAL:
-		{
-			ProcessorType = NEUTRAL_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_ARM64:
-		{
-			ProcessorType = ARM64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_ARM32_ON_WIN64:
-		{
-			ProcessorType = ARM32_ON_WIN64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_IA32_ON_ARM64:
-		{
-			ProcessorType = IA32_ON_ARM64_PROCESSOR;
-			break;
-		}
-		case PROCESSOR_ARCHITECTURE_UNKNOWN: //Deliberate fallthrough
-		default:
-		{
-			ProcessorType = UNKNOWN_PROCESSOR;
-			break;
-		}
+	case PROCESSOR_ARCHITECTURE_INTEL:
+	{
+		ProcessorType = X86_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_IA32_ON_WIN64:
+	{
+		ProcessorType = IA32_ON_WIN64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_MSIL:
+	{
+		ProcessorType = MSIL_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_MIPS:
+	{
+		ProcessorType = MIPS_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_ARM:
+	{
+		ProcessorType = ARM_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_SHX:
+	{
+		ProcessorType = SHX_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_ALPHA:
+	{
+		ProcessorType = ALPHA_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_ALPHA64:
+	{
+		ProcessorType = ALPHA64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_PPC:
+	{
+		ProcessorType = PPC_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_IA64:
+	{
+		ProcessorType = IA64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_AMD64:
+	{
+		ProcessorType = AMD64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_NEUTRAL:
+	{
+		ProcessorType = NEUTRAL_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_ARM64:
+	{
+		ProcessorType = ARM64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_ARM32_ON_WIN64:
+	{
+		ProcessorType = ARM32_ON_WIN64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_IA32_ON_ARM64:
+	{
+		ProcessorType = IA32_ON_ARM64_PROCESSOR;
+		break;
+	}
+	case PROCESSOR_ARCHITECTURE_UNKNOWN: //Deliberate fallthrough
+	default:
+	{
+		ProcessorType = UNKNOWN_PROCESSOR;
+		break;
+	}
 	}
 
 	return ProcessorType;
@@ -1808,25 +1811,25 @@ COSVersion::OS_TYPE COSVersion::MapWin32ProductType(_In_ WORD wProductType)
 
 	switch (wProductType)
 	{
-		case VER_NT_WORKSTATION:
-		{
-			ostype = Workstation;
-			break;
-		}
-		case VER_NT_DOMAIN_CONTROLLER:
-		{
-			ostype = DomainController;
-			break;
-		}
-		case VER_NT_SERVER:
-		{
-			ostype = Server;
-			break;
-		}
-		default:
-		{
-			break;
-		}
+	case VER_NT_WORKSTATION:
+	{
+		ostype = Workstation;
+		break;
+	}
+	case VER_NT_DOMAIN_CONTROLLER:
+	{
+		ostype = DomainController;
+		break;
+	}
+	case VER_NT_SERVER:
+	{
+		ostype = Server;
+		break;
+	}
+	default:
+	{
+		break;
+	}
 	}
 
 	return ostype;
@@ -1841,25 +1844,25 @@ COSVersion::OS_PLATFORM COSVersion::MapWin32PlatformId(_In_ DWORD dwPlatformId)
 	//Explicitly map the win32 dwPlatformId to our own values
 	switch (dwPlatformId)
 	{
-		case VER_PLATFORM_WIN32_WINDOWS:
-		{
-			osPlatform = Windows9x;
-			break;
-		}
-		case VER_PLATFORM_WIN32_NT:
-		{
-			osPlatform = WindowsNT;
-			break;
-		}
-		case VER_PLATFORM_WIN32_CE:
-		{
-			osPlatform = WindowsCE;
-			break;
-		}
-		default:
-		{
-			break;
-		}
+	case VER_PLATFORM_WIN32_WINDOWS:
+	{
+		osPlatform = Windows9x;
+		break;
+	}
+	case VER_PLATFORM_WIN32_NT:
+	{
+		osPlatform = WindowsNT;
+		break;
+	}
+	case VER_PLATFORM_WIN32_CE:
+	{
+		osPlatform = WindowsCE;
+		break;
+	}
+	default:
+	{
+		break;
+	}
 	}
 
 	return osPlatform;
@@ -2964,1099 +2967,1099 @@ void COSVersion::GetProductInfo(_Inout_ LPOS_VERSION_INFO lpVersionInformation)
 
 	switch (lpVersionInformation->dwProductType)
 	{
-		case PRODUCT_SB_SOLUTION_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_SERVER_ESSENTIALS;
-			break;
-		}
-		case PRODUCT_SB_SOLUTION_SERVER_EM:
-		{
-			//Note really sure what "PRODUCT_SB_SOLUTION_SERVER_EM", we just treat it as PRODUCT_SB_SOLUTION_SERVER
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_SERVER_ESSENTIALS;
-			break;
-		}
-		case PRODUCT_HOME_PREMIUM_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_HOME_SERVER_PREMIUM;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			break;
-		}
-		case PRODUCT_STARTER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STARTER_EDITION;
-			break;
-		}
-		case PRODUCT_HOME_BASIC_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			break;
-		}
-		case PRODUCT_HOME_BASIC:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			break;
-		}
-		case PRODUCT_HOME_PREMIUM_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			break;
-		}
-		case PRODUCT_HOME_PREMIUM:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			break;
-		}
-		case PRODUCT_BUSINESS_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_BUSINESS;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			break;
-		}
-		case PRODUCT_BUSINESS:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_BUSINESS;
-			break;
-		}
-		case PRODUCT_ENTERPRISE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_EVALUATION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_N_EVALUATION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_ULTIMATE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ULTIMATE;
-			break;
-		}
-		case PRODUCT_ULTIMATE_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ULTIMATE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			break;
-		}
-		case PRODUCT_DATACENTER_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			break;
-		}
-		case PRODUCT_DATACENTER_SERVER_CORE_V:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_DATACENTER_SERVER_V:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_DATACENTER_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			break;
-		}
-		case PRODUCT_DATACENTER_EVALUATION_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SERVER_CORE_V:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SERVER_V:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SERVER_IA64:
-		{
+	case PRODUCT_SB_SOLUTION_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_SERVER_ESSENTIALS;
+		break;
+	}
+	case PRODUCT_SB_SOLUTION_SERVER_EM:
+	{
+		//Note really sure what "PRODUCT_SB_SOLUTION_SERVER_EM", we just treat it as PRODUCT_SB_SOLUTION_SERVER
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_SERVER_ESSENTIALS;
+		break;
+	}
+	case PRODUCT_HOME_PREMIUM_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_HOME_SERVER_PREMIUM;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		break;
+	}
+	case PRODUCT_STARTER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STARTER_EDITION;
+		break;
+	}
+	case PRODUCT_HOME_BASIC_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		break;
+	}
+	case PRODUCT_HOME_BASIC:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		break;
+	}
+	case PRODUCT_HOME_PREMIUM_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		break;
+	}
+	case PRODUCT_HOME_PREMIUM:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		break;
+	}
+	case PRODUCT_BUSINESS_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_BUSINESS;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		break;
+	}
+	case PRODUCT_BUSINESS:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_BUSINESS;
+		break;
+	}
+	case PRODUCT_ENTERPRISE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_EVALUATION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_N_EVALUATION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_ULTIMATE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ULTIMATE;
+		break;
+	}
+	case PRODUCT_ULTIMATE_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ULTIMATE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		break;
+	}
+	case PRODUCT_DATACENTER_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		break;
+	}
+	case PRODUCT_DATACENTER_SERVER_CORE_V:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_DATACENTER_SERVER_V:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_DATACENTER_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		break;
+	}
+	case PRODUCT_DATACENTER_EVALUATION_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SERVER_CORE_V:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SERVER_V:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SERVER_IA64:
+	{
 #if !defined(COSVERSION_CE)
-			lpVersionInformation->UnderlyingProcessorType = IA64_PROCESSOR;
+		lpVersionInformation->UnderlyingProcessorType = IA64_PROCESSOR;
 #endif //#if !defined(COSVERSION_CE) 
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			break;
-		}
-		case PRODUCT_STANDARD_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			break;
-		}
-		case PRODUCT_STANDARD_SERVER_CORE_V:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_STANDARD_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			break;
-		}
-		case PRODUCT_STANDARD_EVALUATION_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_STANDARD_SERVER_V:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_HYPERV:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_HYPERV_SERVER;
-			break;
-		}
-		case PRODUCT_WEB_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_WEBEDITION;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			break;
-		}
-		case PRODUCT_WEB_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_WEBEDITION;
-			break;
-		}
-		case PRODUCT_HOME_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_SERVER;
-			break;
-		}
-		case PRODUCT_ESSENTIALBUSINESS_SERVER_MGMT:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MANAGEMENT;
-			break;
-		}
-		case PRODUCT_SERVER_FOR_SB_SOLUTIONS: //deliberate fallthrough
-		case PRODUCT_SERVER_FOR_SB_SOLUTIONS_EM:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SERVER_FOR_SB_SOLUTIONS;
-			break;
-		}
-		case PRODUCT_STANDARD_SERVER_SOLUTIONS:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SERVER_SOLUTIONS;
-			break;
-		}
-		case PRODUCT_STANDARD_SERVER_SOLUTIONS_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SERVER_SOLUTIONS;
-			break;
-		}
-		case PRODUCT_ESSENTIALBUSINESS_SERVER_MGMTSVC:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_ESSENTIALBUSINESS_SERVER_MGMTSVC;
-			break;
-		}
-		case PRODUCT_ESSENTIALBUSINESS_SERVER_ADDL:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_ESSENTIALBUSINESS_SERVER_ADDL;
-			break;
-		}
-		case PRODUCT_ESSENTIALBUSINESS_SERVER_ADDLSVC:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_ESSENTIALBUSINESS_SERVER_ADDLSVC;
-			break;
-		}
-		case PRODUCT_MEDIUMBUSINESS_SERVER_MANAGEMENT:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MANAGEMENT;
-			break;
-		}
-		case PRODUCT_MEDIUMBUSINESS_SERVER_MESSAGING:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MESSAGING;
-			break;
-		}
-		case PRODUCT_MEDIUMBUSINESS_SERVER_SECURITY:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_ESSENTIAL_BUSINESS_SERVER_SECURITY;
-			break;
-		}
-		case PRODUCT_CLUSTER_SERVER_V:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CLUSTER_SERVER;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_CLUSTER_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CLUSTER_SERVER;
-			break;
-		}
-		case PRODUCT_SMALLBUSINESS_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
-			break;
-		}
-		case PRODUCT_SMALLBUSINESS_SERVER_PREMIUM:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SMALLBUSINESS_PREMIUM;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			break;
-		}
-		case PRODUCT_SMALLBUSINESS_SERVER_PREMIUM_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SMALLBUSINESS_PREMIUM;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			break;
-		}
-		case PRODUCT_STORAGE_ENTERPRISE_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			break;
-		}
-		case PRODUCT_STORAGE_ENTERPRISE_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			break;
-		}
-		case PRODUCT_STORAGE_EXPRESS_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_EXPRESS_SERVER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			break;
-		}
-		case PRODUCT_STORAGE_EXPRESS_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_EXPRESS_SERVER;
-			break;
-		}
-		case PRODUCT_STORAGE_STANDARD_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			break;
-		}
-		case PRODUCT_STORAGE_STANDARD_EVALUATION_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_STORAGE_STANDARD_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			break;
-		}
-		case PRODUCT_STORAGE_WORKGROUP_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER;
-			break;
-		}
-		case PRODUCT_STORAGE_WORKGROUP_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER;
-			break;
-		}
-		case PRODUCT_STORAGE_WORKGROUP_EVALUATION_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			break;
-		}
-		case PRODUCT_HOME_BASIC_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			break;
-		}
-		case PRODUCT_HOME_PREMIUM_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_E:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			break;
-		}
-		case PRODUCT_SERVER_FOR_SMALLBUSINESS:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
-			break;
-		}
-		case PRODUCT_SERVER_FOR_SMALLBUSINESS_V:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
-			break;
-		}
-		case PRODUCT_SERVER_FOUNDATION:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_FOUNDATION;
-			break;
-		}
-		case PRODUCT_SOLUTION_EMBEDDEDSERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
-			break;
-		}
-		case PRODUCT_MULTIPOINT_STANDARD_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			break;
-		}
-		case PRODUCT_MULTIPOINT_PREMIUM_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT_SERVER_PREMIUM;
-			break;
-		}
-		case PRODUCT_SOLUTION_EMBEDDEDSERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
-			break;
-		}
-		case PRODUCT_STARTER_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STARTER_EDITION;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			break;
-		}
-		case PRODUCT_STARTER_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STARTER_EDITION;
-			break;
-		}
-		case PRODUCT_ULTIMATE_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ULTIMATE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			break;
-		}
-		case PRODUCT_PRERELEASE:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PRERELEASE;
-			break;
-		}
-		case PRODUCT_PRERELEASE_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PRERELEASE;
-			break;
-		}
-		case PRODUCT_PRERELEASE_ARM:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PRERELEASE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		break;
+	}
+	case PRODUCT_STANDARD_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		break;
+	}
+	case PRODUCT_STANDARD_SERVER_CORE_V:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_STANDARD_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		break;
+	}
+	case PRODUCT_STANDARD_EVALUATION_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_STANDARD_SERVER_V:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_HYPERV:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_HYPERV_SERVER;
+		break;
+	}
+	case PRODUCT_WEB_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_WEBEDITION;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		break;
+	}
+	case PRODUCT_WEB_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_WEBEDITION;
+		break;
+	}
+	case PRODUCT_HOME_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_SERVER;
+		break;
+	}
+	case PRODUCT_ESSENTIALBUSINESS_SERVER_MGMT:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MANAGEMENT;
+		break;
+	}
+	case PRODUCT_SERVER_FOR_SB_SOLUTIONS: //deliberate fallthrough
+	case PRODUCT_SERVER_FOR_SB_SOLUTIONS_EM:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SERVER_FOR_SB_SOLUTIONS;
+		break;
+	}
+	case PRODUCT_STANDARD_SERVER_SOLUTIONS:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SERVER_SOLUTIONS;
+		break;
+	}
+	case PRODUCT_STANDARD_SERVER_SOLUTIONS_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SERVER_SOLUTIONS;
+		break;
+	}
+	case PRODUCT_ESSENTIALBUSINESS_SERVER_MGMTSVC:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_ESSENTIALBUSINESS_SERVER_MGMTSVC;
+		break;
+	}
+	case PRODUCT_ESSENTIALBUSINESS_SERVER_ADDL:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_ESSENTIALBUSINESS_SERVER_ADDL;
+		break;
+	}
+	case PRODUCT_ESSENTIALBUSINESS_SERVER_ADDLSVC:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_ESSENTIALBUSINESS_SERVER_ADDLSVC;
+		break;
+	}
+	case PRODUCT_MEDIUMBUSINESS_SERVER_MANAGEMENT:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MANAGEMENT;
+		break;
+	}
+	case PRODUCT_MEDIUMBUSINESS_SERVER_MESSAGING:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ESSENTIAL_BUSINESS_SERVER_MESSAGING;
+		break;
+	}
+	case PRODUCT_MEDIUMBUSINESS_SERVER_SECURITY:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_ESSENTIAL_BUSINESS_SERVER_SECURITY;
+		break;
+	}
+	case PRODUCT_CLUSTER_SERVER_V:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_HPC;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_CLUSTER_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_HPC;
+		break;
+	}
+	case PRODUCT_SMALLBUSINESS_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
+		break;
+	}
+	case PRODUCT_SMALLBUSINESS_SERVER_PREMIUM:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SMALLBUSINESS_PREMIUM;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		break;
+	}
+	case PRODUCT_SMALLBUSINESS_SERVER_PREMIUM_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SMALLBUSINESS_PREMIUM;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		break;
+	}
+	case PRODUCT_STORAGE_ENTERPRISE_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		break;
+	}
+	case PRODUCT_STORAGE_ENTERPRISE_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		break;
+	}
+	case PRODUCT_STORAGE_EXPRESS_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_EXPRESS_SERVER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		break;
+	}
+	case PRODUCT_STORAGE_EXPRESS_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_EXPRESS_SERVER;
+		break;
+	}
+	case PRODUCT_STORAGE_STANDARD_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		break;
+	}
+	case PRODUCT_STORAGE_STANDARD_EVALUATION_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_STORAGE_STANDARD_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		break;
+	}
+	case PRODUCT_STORAGE_WORKGROUP_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER;
+		break;
+	}
+	case PRODUCT_STORAGE_WORKGROUP_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER;
+		break;
+	}
+	case PRODUCT_STORAGE_WORKGROUP_EVALUATION_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STORAGE_WORKGROUP_SERVER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		break;
+	}
+	case PRODUCT_HOME_BASIC_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_BASIC;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		break;
+	}
+	case PRODUCT_HOME_PREMIUM_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME_PREMIUM;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_E:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		break;
+	}
+	case PRODUCT_SERVER_FOR_SMALLBUSINESS:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HYPERV_TOOLS;
+		break;
+	}
+	case PRODUCT_SERVER_FOR_SMALLBUSINESS_V:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SMALLBUSINESS;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_HYPERV_NOT_INCLUDED;
+		break;
+	}
+	case PRODUCT_SERVER_FOUNDATION:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_FOUNDATION;
+		break;
+	}
+	case PRODUCT_SOLUTION_EMBEDDEDSERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
+		break;
+	}
+	case PRODUCT_MULTIPOINT_STANDARD_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		break;
+	}
+	case PRODUCT_MULTIPOINT_PREMIUM_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PREMIUM;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT_SERVER_PREMIUM;
+		break;
+	}
+	case PRODUCT_SOLUTION_EMBEDDEDSERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MULTIPOINT;
+		break;
+	}
+	case PRODUCT_STARTER_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STARTER_EDITION;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		break;
+	}
+	case PRODUCT_STARTER_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STARTER_EDITION;
+		break;
+	}
+	case PRODUCT_ULTIMATE_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ULTIMATE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		break;
+	}
+	case PRODUCT_PRERELEASE:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PRERELEASE;
+		break;
+	}
+	case PRODUCT_PRERELEASE_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PRERELEASE;
+		break;
+	}
+	case PRODUCT_PRERELEASE_ARM:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PRERELEASE;
 #if !defined(COSVERSION_CE)
-			lpVersionInformation->UnderlyingProcessorType = ARM_PROCESSOR;
+		lpVersionInformation->UnderlyingProcessorType = ARM_PROCESSOR;
 #endif //#if !defined(COSVERSION_CE) 
-			break;
-		}
-		case PRODUCT_THINPC:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_THINPC;
-			break;
-		}
-		case PRODUCT_EMBEDDED_AUTOMOTIVE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_AUTOMOTIVE;
-			break;
-		}
-		case PRODUCT_EMBEDDED: //deliberate fallthrough
-		case PRODUCT_EMBEDDED_A: //deliberate fallthrough
-		case PRODUCT_EMBEDDED_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			break;
-		}
-		case PRODUCT_EMBEDDED_INDUSTRY: //deliberate fallthrough
-		case PRODUCT_EMBEDDED_INDUSTRY_A: //deliberate fallthrough
-		case PRODUCT_EMBEDDED_INDUSTRY_E: //deliberate fallthrough
-		case PRODUCT_EMBEDDED_INDUSTRY_A_E:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
-			break;
-		}
-		case PRODUCT_CORE_ARM:
-		{
+		break;
+	}
+	case PRODUCT_THINPC:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_THINPC;
+		break;
+	}
+	case PRODUCT_EMBEDDED_AUTOMOTIVE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_AUTOMOTIVE;
+		break;
+	}
+	case PRODUCT_EMBEDDED: //deliberate fallthrough
+	case PRODUCT_EMBEDDED_A: //deliberate fallthrough
+	case PRODUCT_EMBEDDED_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		break;
+	}
+	case PRODUCT_EMBEDDED_INDUSTRY: //deliberate fallthrough
+	case PRODUCT_EMBEDDED_INDUSTRY_A: //deliberate fallthrough
+	case PRODUCT_EMBEDDED_INDUSTRY_E: //deliberate fallthrough
+	case PRODUCT_EMBEDDED_INDUSTRY_A_E:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
+		break;
+	}
+	case PRODUCT_CORE_ARM:
+	{
 #if !defined(COSVERSION_CE)
-			lpVersionInformation->UnderlyingProcessorType = ARM_PROCESSOR;
+		lpVersionInformation->UnderlyingProcessorType = ARM_PROCESSOR;
 #endif //#if !defined(COSVERSION_CE)
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
-			break;
-		}
-		case PRODUCT_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
-			break;
-		}
-		case PRODUCT_CORE_COUNTRYSPECIFIC:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
-			break;
-		}
-		case PRODUCT_CORE_SINGLELANGUAGE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
-			break;
-		}
-		case PRODUCT_CORE_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_PLUS: //deliberate fallthrough //This was an early SKU name for ProfessionalWMC
-		case PRODUCT_PROFESSIONAL_WMC:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_MEDIACENTER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_EMBEDDED:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			break;
-		}
-		case PRODUCT_MOBILE_CORE:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MOBILE;
-			break;
-		}
-		case PRODUCT_EMBEDDED_INDUSTRY_EVAL:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
-			break;
-		}
-		case PRODUCT_EMBEDDED_INDUSTRY_E_EVAL:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
-			break;
-		}
-		case PRODUCT_EMBEDDED_EVAL:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_EMBEDDED_E_EVAL:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_NANO_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
-			break;
-		}
-		case PRODUCT_CLOUD_STORAGE_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_CLOUD_STORAGE_SERVER;
-			break;
-		}
-		case PRODUCT_CORE_CONNECTED:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_STUDENT:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STUDENT;
-			break;
-		}
-		case PRODUCT_CORE_CONNECTED_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_STUDENT_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STUDENT;
-			break;
-		}
-		case PRODUCT_CORE_CONNECTED_SINGLELANGUAGE:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
-			break;
-		}
-		case PRODUCT_CORE_CONNECTED_COUNTRYSPECIFIC:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
-			break;
-		}
-		case PRODUCT_CONNECTED_CAR:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_CONNECTED_CAR;
-			break;
-		}
-		case PRODUCT_INDUSTRY_HANDHELD:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HANDHELD;
-			break;
-		}
-		case PRODUCT_PPI_PRO:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_PPI_PRO;
-			break;
-		}
-		case PRODUCT_ARM64_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ARM64_SERVER;
-			break;
-		}
-		case PRODUCT_EDUCATION:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
-			break;
-		}
-		case PRODUCT_EDUCATION_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
-			break;
-		}
-		case PRODUCT_CLOUD_HOST_INFRASTRUCTURE_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_CLOUD_HOST_INFRASTRUCTURE_SERVER;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_S:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_S_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_S:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			break;
-		}
-		case PRODUCT_PROFESSIONAL_S_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_S_EVALUATION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_S_N_EVALUATION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			break;
-		}
-		case PRODUCT_MOBILE_ENTERPRISE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MOBILE;
-			break;
-		}
-		case PRODUCT_HOLOGRAPHIC:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HOLOGRAPHIC;
-			break;
-		}
-		case PRODUCT_HOLOGRAPHIC_BUSINESS:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_BUSINESS;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HOLOGRAPHIC;
-			break;
-		}
-		case PRODUCT_PRO_SINGLE_LANGUAGE:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			break;
-		}
-		case PRODUCT_PRO_CHINA:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SUBSCRIPTION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
-			break;
-		}
-		case PRODUCT_ENTERPRISE_SUBSCRIPTION_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
-			break;
-		}
-		case PRODUCT_DATACENTER_NANO_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
-			break;
-		}
-		case PRODUCT_STANDARD_NANO_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
-			break;
-		}
-		case PRODUCT_DATACENTER_A_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->bSemiAnnual = TRUE;
-			break;
-		}
-		case PRODUCT_STANDARD_A_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->bSemiAnnual = TRUE;
-			break;
-		}
-		case PRODUCT_DATACENTER_WS_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			break;
-		}
-		case PRODUCT_STANDARD_WS_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			break;
-		}
-		case PRODUCT_UTILITY_VM:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_UTILITY_VM;
-			break;
-		}
-		case PRODUCT_DATACENTER_EVALUATION_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_STANDARD_EVALUATION_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			break;
-		}
-		case PRODUCT_PRO_WORKSTATION:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_PRO_WORKSTATIONS;
-			break;
-		}
-		case PRODUCT_PRO_WORKSTATION_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_PRO_WORKSTATIONS;
-			break;
-		}
-		case PRODUCT_PRO_FOR_EDUCATION:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
-			break;
-		}
-		case PRODUCT_PRO_FOR_EDUCATION_N:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
-			break;
-		}
-		case PRODUCT_AZURE_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			break;
-		}
-		case PRODUCT_AZURE_NANO_SERVER:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			break;
-		}
-		case PRODUCT_ENTERPRISEG:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ENTERPRISEG;
-			break;
-		}
-		case PRODUCT_ENTERPRISEGN:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ENTERPRISEG;
-			break;
-		}
-		case PRODUCT_CLOUD:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
-			break;
-		}
-		case PRODUCT_SERVERRDSH:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SERVERRDSH;
-			break;
-		}
-		case PRODUCT_CLOUDN:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
-			break;
-		}
-		case PRODUCT_HUBOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HUBOS;
-			break;
-		}
-		case PRODUCT_ONECOREUPDATEOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ONECOREUPDATEOS;
-			break;
-		}
-		case PRODUCT_CLOUDE:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
-			break;
-		}
-		case PRODUCT_ANDROMEDA:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ANDROMEDA;
-			break;
-		}
-		case PRODUCT_CLOUDEN:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
-			break;
-		}
-		case PRODUCT_IOTUAP:
-		{
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_IOTUAP;
-			break;
-		}
-		case PRODUCT_IOTOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTOS;
-			break;
-		}
-		case PRODUCT_IOTUAPCOMMERCIAL:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTCOMMERCIAL;
-			break;
-		}
-		case PRODUCT_IOTEDGEOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTEDGEOS;
-			break;
-		}
-		case PRODUCT_IOTENTERPRISE:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
-			break;
-		}
-		case PRODUCT_IOTENTERPRISES:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
-			break;
-		}
-		case PRODUCT_LITE:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_LITE;
-			break;
-		}
-		case PRODUCT_XBOX_SYSTEMOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_SYSTEMOS;
-			break;
-		}
-		case PRODUCT_XBOX_NATIVEOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_NATIVEOS;
-			break;
-		}
-		case PRODUCT_XBOX_GAMEOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_GAMEOS;
-			break;
-		}
-		case PRODUCT_XBOX_ERAOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_ERAOS;
-			break;
-		}
-		case PRODUCT_XBOX_DURANGOHOSTOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_DURANGOHOSTOS;
-			break;
-		}
-		case PRODUCT_XBOX_SCARLETTHOSTOS:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_SCARLETTHOSTOS;
-			break;
-		}
-		case PRODUCT_XBOX_KEYSTONE:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_XBOX_KEYSTONE;
-			break;
-		}
-		case PRODUCT_AZURESTACKHCI_SERVER_CORE:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURESTACKHCI_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			break;
-		}
-		case PRODUCT_DATACENTER_SERVER_AZURE_EDITION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_DATACENTER_SERVER_AZURE_EDITION;
-			break;
-		}
-		case PRODUCT_DATACENTER_SERVER_CORE_AZURE_EDITION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_DATACENTER_SERVER_CORE_AZURE_EDITION;
-			break;
-		}
-		case PRODUCT_DATACENTER_WS_SERVER_CORE_AZURE_EDITION:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_DATACENTER_WS_SERVER_CORE_AZURE_EDITION;
-			break;
-		}
-		case PRODUCT_AZURE_SERVER_CLOUDHOST:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_CLOUDHOST;
-			break;
-		}
-		case PRODUCT_AZURE_SERVER_CLOUDMOS:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_CLOUDMOS;
-			break;
-		}
-		case PRODUCT_CLOUDEDITIONN:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SE;
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
-			break;
-		}
-		case PRODUCT_CLOUDEDITION:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SE;
-			break;
-		}
-		case PRODUCT_IOTENTERPRISESK:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
-			break;
-		}
-		case PRODUCT_IOTENTERPRISEK:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
-			break;
-		}
-		case PRODUCT_IOTENTERPRISESEVAL:
-		{
-			lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
-			lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
-			break;
-		}
-		case PRODUCT_AZURE_SERVER_AGENTBRIDGE:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_AGENTBRIDGE;
-			break;
-		}
-		case PRODUCT_AZURE_SERVER_NANOHOST:
-		{
-			lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_NANOHOST;
-			break;
-		}
-		case PRODUCT_WNC:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_WNC;
-			break;
-		}
-		case PRODUCT_VALIDATION:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_VALIDATION;
-			break;
-		}
-		case PRODUCT_UNLICENSED:
-		{
-			lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_UNLICENSED;
-			break;
-		}
-		default:
-		{
-			break;
-		}
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
+		break;
+	}
+	case PRODUCT_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
+		break;
+	}
+	case PRODUCT_CORE_COUNTRYSPECIFIC:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
+		break;
+	}
+	case PRODUCT_CORE_SINGLELANGUAGE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
+		break;
+	}
+	case PRODUCT_CORE_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_HOME;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_PLUS: //deliberate fallthrough //This was an early SKU name for ProfessionalWMC
+	case PRODUCT_PROFESSIONAL_WMC:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_MEDIACENTER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_EMBEDDED:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		break;
+	}
+	case PRODUCT_MOBILE_CORE:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MOBILE;
+		break;
+	}
+	case PRODUCT_EMBEDDED_INDUSTRY_EVAL:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
+		break;
+	}
+	case PRODUCT_EMBEDDED_INDUSTRY_E_EVAL:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
+		break;
+	}
+	case PRODUCT_EMBEDDED_EVAL:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_EMBEDDED_E_EVAL:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_EMBEDDED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_NANO_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
+		break;
+	}
+	case PRODUCT_CLOUD_STORAGE_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_STORAGE_SERVER;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_CLOUD_STORAGE_SERVER;
+		break;
+	}
+	case PRODUCT_CORE_CONNECTED:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_STUDENT:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STUDENT;
+		break;
+	}
+	case PRODUCT_CORE_CONNECTED_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_STUDENT_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STUDENT;
+		break;
+	}
+	case PRODUCT_CORE_CONNECTED_SINGLELANGUAGE:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
+		break;
+	}
+	case PRODUCT_CORE_CONNECTED_COUNTRYSPECIFIC:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CORECONNECTED;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
+		break;
+	}
+	case PRODUCT_CONNECTED_CAR:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_CONNECTED_CAR;
+		break;
+	}
+	case PRODUCT_INDUSTRY_HANDHELD:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_INDUSTRY;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HANDHELD;
+		break;
+	}
+	case PRODUCT_PPI_PRO:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_PPI_PRO;
+		break;
+	}
+	case PRODUCT_ARM64_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ARM64_SERVER;
+		break;
+	}
+	case PRODUCT_EDUCATION:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
+		break;
+	}
+	case PRODUCT_EDUCATION_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
+		break;
+	}
+	case PRODUCT_CLOUD_HOST_INFRASTRUCTURE_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_CLOUD_HOST_INFRASTRUCTURE_SERVER;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_S:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_S_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_S:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		break;
+	}
+	case PRODUCT_PROFESSIONAL_S_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_S_EVALUATION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_S_N_EVALUATION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		break;
+	}
+	case PRODUCT_MOBILE_ENTERPRISE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_MOBILE;
+		break;
+	}
+	case PRODUCT_HOLOGRAPHIC:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HOLOGRAPHIC;
+		break;
+	}
+	case PRODUCT_HOLOGRAPHIC_BUSINESS:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_BUSINESS;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HOLOGRAPHIC;
+		break;
+	}
+	case PRODUCT_PRO_SINGLE_LANGUAGE:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_SINGLE_LANGUAGE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		break;
+	}
+	case PRODUCT_PRO_CHINA:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_CHINA;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SUBSCRIPTION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
+		break;
+	}
+	case PRODUCT_ENTERPRISE_SUBSCRIPTION_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
+		break;
+	}
+	case PRODUCT_DATACENTER_NANO_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
+		break;
+	}
+	case PRODUCT_STANDARD_NANO_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
+		break;
+	}
+	case PRODUCT_DATACENTER_A_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->bSemiAnnual = TRUE;
+		break;
+	}
+	case PRODUCT_STANDARD_A_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->bSemiAnnual = TRUE;
+		break;
+	}
+	case PRODUCT_DATACENTER_WS_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		break;
+	}
+	case PRODUCT_STANDARD_WS_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		break;
+	}
+	case PRODUCT_UTILITY_VM:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_UTILITY_VM;
+		break;
+	}
+	case PRODUCT_DATACENTER_EVALUATION_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_STANDARD_EVALUATION_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_STANDARD;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		break;
+	}
+	case PRODUCT_PRO_WORKSTATION:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_PRO_WORKSTATIONS;
+		break;
+	}
+	case PRODUCT_PRO_WORKSTATION_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_PRO_WORKSTATIONS;
+		break;
+	}
+	case PRODUCT_PRO_FOR_EDUCATION:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
+		break;
+	}
+	case PRODUCT_PRO_FOR_EDUCATION_N:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_PROFESSIONAL;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EDUCATION;
+		break;
+	}
+	case PRODUCT_AZURE_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		break;
+	}
+	case PRODUCT_AZURE_NANO_SERVER:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_NANO_SERVER;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		break;
+	}
+	case PRODUCT_ENTERPRISEG:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ENTERPRISEG;
+		break;
+	}
+	case PRODUCT_ENTERPRISEGN:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ENTERPRISEG;
+		break;
+	}
+	case PRODUCT_CLOUD:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
+		break;
+	}
+	case PRODUCT_SERVERRDSH:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SERVERRDSH;
+		break;
+	}
+	case PRODUCT_CLOUDN:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
+		break;
+	}
+	case PRODUCT_HUBOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_HUBOS;
+		break;
+	}
+	case PRODUCT_ONECOREUPDATEOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ONECOREUPDATEOS;
+		break;
+	}
+	case PRODUCT_CLOUDE:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
+		break;
+	}
+	case PRODUCT_ANDROMEDA:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_ANDROMEDA;
+		break;
+	}
+	case PRODUCT_CLOUDEN:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_E;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_S;
+		break;
+	}
+	case PRODUCT_IOTUAP:
+	{
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_IOTUAP;
+		break;
+	}
+	case PRODUCT_IOTOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTOS;
+		break;
+	}
+	case PRODUCT_IOTUAPCOMMERCIAL:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTCOMMERCIAL;
+		break;
+	}
+	case PRODUCT_IOTEDGEOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTEDGEOS;
+		break;
+	}
+	case PRODUCT_IOTENTERPRISE:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
+		break;
+	}
+	case PRODUCT_IOTENTERPRISES:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
+		break;
+	}
+	case PRODUCT_LITE:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_LITE;
+		break;
+	}
+	case PRODUCT_XBOX_SYSTEMOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_SYSTEMOS;
+		break;
+	}
+	case PRODUCT_XBOX_NATIVEOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_NATIVEOS;
+		break;
+	}
+	case PRODUCT_XBOX_GAMEOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_GAMEOS;
+		break;
+	}
+	case PRODUCT_XBOX_ERAOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_ERAOS;
+		break;
+	}
+	case PRODUCT_XBOX_DURANGOHOSTOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_DURANGOHOSTOS;
+		break;
+	}
+	case PRODUCT_XBOX_SCARLETTHOSTOS:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_XBOX_SCARLETTHOSTOS;
+		break;
+	}
+	case PRODUCT_XBOX_KEYSTONE:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_XBOX_KEYSTONE;
+		break;
+	}
+	case PRODUCT_AZURESTACKHCI_SERVER_CORE:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURESTACKHCI_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		break;
+	}
+	case PRODUCT_DATACENTER_SERVER_AZURE_EDITION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_DATACENTER_SERVER_AZURE_EDITION;
+		break;
+	}
+	case PRODUCT_DATACENTER_SERVER_CORE_AZURE_EDITION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_DATACENTER_SERVER_CORE_AZURE_EDITION;
+		break;
+	}
+	case PRODUCT_DATACENTER_WS_SERVER_CORE_AZURE_EDITION:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_DATACENTER;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_SERVER_CORE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_DATACENTER_WS_SERVER_CORE_AZURE_EDITION;
+		break;
+	}
+	case PRODUCT_AZURE_SERVER_CLOUDHOST:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_CLOUDHOST;
+		break;
+	}
+	case PRODUCT_AZURE_SERVER_CLOUDMOS:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_CLOUDMOS;
+		break;
+	}
+	case PRODUCT_CLOUDEDITIONN:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SE;
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_N;
+		break;
+	}
+	case PRODUCT_CLOUDEDITION:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_SE;
+		break;
+	}
+	case PRODUCT_IOTENTERPRISESK:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_LTSB;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
+		break;
+	}
+	case PRODUCT_IOTENTERPRISEK:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_SUBSCRIPTION;
+		break;
+	}
+	case PRODUCT_IOTENTERPRISESEVAL:
+	{
+		lpVersionInformation->dwSuiteMask |= COSVERSION_SUITE_ENTERPRISE;
+		lpVersionInformation->dwSuiteMask2 |= COSVERSION_SUITE2_EVALUATION;
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_IOTENTERPRISE;
+		break;
+	}
+	case PRODUCT_AZURE_SERVER_AGENTBRIDGE:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_AGENTBRIDGE;
+		break;
+	}
+	case PRODUCT_AZURE_SERVER_NANOHOST:
+	{
+		lpVersionInformation->dwSuiteMask3 |= COSVERSION_SUITE3_AZURE;
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_AZURE_SERVER_NANOHOST;
+		break;
+	}
+	case PRODUCT_WNC:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_WNC;
+		break;
+	}
+	case PRODUCT_VALIDATION:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_VALIDATION;
+		break;
+	}
+	case PRODUCT_UNLICENSED:
+	{
+		lpVersionInformation->dwSuiteMask4 |= COSVERSION_SUITE4_UNLICENSED;
+		break;
+	}
+	default:
+	{
+		break;
+	}
 	}
 
 	//Synthesize the Professional value for XP and 2000
@@ -5385,19 +5388,9 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2008R2DomainControlle
 	return IsWindows7OrWindowsServer2008R2(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController); //Note there is no need to check the COSVERSION_SUITE_R2EDITION flag here
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindows8OrWindowsServer2012(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
-}
-
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindows8OrWindowsServer2012(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == Server);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2012(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5415,11 +5408,6 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012DomainController(
 	return IsWindows8OrWindowsServer2012(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindows8Point1OrWindowsServer2012R2(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
-}
-
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindows8Point1OrWindowsServer2012R2(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == Server);
@@ -5428,11 +5416,6 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2(_In_ LPCOS_VER
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2Update(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindowsServer2012R2(lpVersionInformation, bCheckUnderlying) && IsWindows8Point1Or2012R2Update(lpVersionInformation);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2012R2(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5448,11 +5431,6 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2Datacenter(_In_
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2012R2DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindows8Point1OrWindowsServer2012R2(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2016Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindows10OrWindowsServer2016(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2016(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5476,11 +5454,6 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServerVersion1803(_In_ LPCO
 		return IsWindowsServer2016(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->dwEmulatedBuildNumber > 16299) && (lpVersionInformation->dwEmulatedBuildNumber < 17600) && lpVersionInformation->bSemiAnnual;
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2016Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2016(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
-}
-
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2016Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindows10OrWindowsServer2016(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_STANDARD) != 0);
@@ -5494,16 +5467,6 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2016Datacenter(_In_ L
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2016DomainController(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindows10OrWindowsServer2016(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2019Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2019(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2019Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2019(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2019Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5521,16 +5484,6 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2019DomainController(
 	return IsWindowsServer2019(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2022Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2022(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2022Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2022(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
-}
-
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2022Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindowsServer2022(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_STANDARD) != 0);
@@ -5546,19 +5499,9 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2022DomainController(
 	return IsWindowsServer2022(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
-}
-
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_STANDARD) != 0);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5571,19 +5514,9 @@ _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2025DomainController(
 	return IsWindowsServer2025(lpVersionInformation, bCheckUnderlying) && (lpVersionInformation->OSType == DomainController);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Web(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_WEBEDITION) != 0);
-}
-
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Standard(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
 {
 	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_STANDARD) != 0);
-}
-
-_Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Enterprise(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
-{
-	return IsWindowsServer2028(lpVersionInformation, bCheckUnderlying) && ((lpVersionInformation->dwSuiteMask & COSVERSION_SUITE_ENTERPRISE) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsWindowsServer2028Datacenter(_In_ LPCOS_VERSION_INFO lpVersionInformation, _In_ BOOL bCheckUnderlying)
@@ -5741,9 +5674,9 @@ _Success_(return != FALSE) BOOL COSVersion::IsEssentialBusinessServerSecurity(_I
 	return ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_ESSENTIAL_BUSINESS_SERVER_SECURITY) != 0);
 }
 
-_Success_(return != FALSE) BOOL COSVersion::IsClusterServer(_In_ LPCOS_VERSION_INFO lpVersionInformation)
+_Success_(return != FALSE) BOOL COSVersion::IsHPC(_In_ LPCOS_VERSION_INFO lpVersionInformation)
 {
-	return ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_CLUSTER_SERVER) != 0);
+	return ((lpVersionInformation->dwSuiteMask2 & COSVERSION_SUITE2_HPC) != 0);
 }
 
 _Success_(return != FALSE) BOOL COSVersion::IsStorageServer(_In_ LPCOS_VERSION_INFO lpVersionInformation)
