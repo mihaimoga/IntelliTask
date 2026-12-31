@@ -217,7 +217,7 @@ BOOL CIntelliTaskApp::InitInstance()
 	// The one and only window has been initialized, so show and update it
 	pFrame->ShowWindow(SW_SHOW);
 	pFrame->UpdateWindow();
-	// pFrame->MoveWindow(CRect(0, 0, 1214, 907));
+	// pFrame->MoveWindow(CRect(0, 0, 814, 607));
 	// pFrame->CenterWindow();
 
 	// === TRACK FIRST INSTANCE ===

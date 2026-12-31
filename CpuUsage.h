@@ -19,6 +19,7 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 // Share of the whole machine's CPU capacity used by one process between two samples.
 // The times come from the system process snapshot, so no process handle is needed.
+// With the busy time of all the processors as the process time, it is the usage of the whole machine.
 class CpuUsage
 {
 public:
@@ -27,6 +28,8 @@ public:
 	// Both times are in 100 ns units: the kernel + user time of the process and of the whole system.
 	DOUBLE Sample(ULONGLONG nProcessTime, ULONGLONG nSystemTime);
 	DOUBLE GetUsage() const { return m_nCpuUsage; }
+	// False until the first sample has set the baseline
+	bool IsPrimed() const { return m_bPrimed; }
 
 private:
 	ULONGLONG m_nPrevProcessTime;

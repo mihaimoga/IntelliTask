@@ -40,6 +40,7 @@ The _IntelliTask_ menu features the application's most important functions:
 - **Installed Programs**: Shows computer installed programs (64-bit, 32-bit and current user) with their version, publisher, install date and size, sortable columns, a search box and a button to save the list as a CSV file.
 ![InstalledPrograms.png](InstalledPrograms.png)
 - **Elevated mode**: Shows more of the system processes. It needs administrator rights, so when _IntelliTask_ does not run as administrator, it offers to restart itself as administrator.
+- **Performance**: A panel at the end of the ribbon shows the CPU usage of the whole computer and the used and total physical memory, for example `RAM: 16.07 / 31.7 GB`, refreshed with the process list once a second. The total is the memory that Windows can use (1 GB = 1024³ bytes), so it can be a little less than the installed memory.
 
 ## The process list
 
@@ -93,6 +94,8 @@ What the evaluation of the protected processes found, on one Windows 11 computer
 **Done when:** a process cannot be ended by one wrong click, every failure is explained to the user, and the main commands can be reached from the ribbon, from the context menu and from the keyboard.
 
 ### 3. Services, performance graphs and network status
+
+**Status: started in version 1.36.** The CPU usage and the memory in use are shown in the **Performance** panel of the ribbon. The services view, the graphs, the number of processes and the network view are still open. The text below was written before this version.
 
 **Why.** The introduction describes a process/service manager with graphs of the CPU and memory usage and with the network status. Today _IntelliTask_ has the process list and two dialogs, **Device Manager** and **Installed Programs**: there is no services view, no graph and no network view yet. This idea makes the program match its description.
 

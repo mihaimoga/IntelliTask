@@ -119,6 +119,15 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	m_wndRibbonBar.Create(this);
 	m_wndRibbonBar.LoadFromResource(IDR_RIBBON);
 
+	// === PERFORMANCE PANEL ===
+	// Added in code, because its labels keep a fixed width, which the ribbon resource cannot describe.
+	// The Home category is found by one of its commands: MFC puts a hidden print preview category before it.
+	CMFCRibbonBaseElement* pProperties = m_wndRibbonBar.FindByID(ID_PROPERTIES, FALSE, TRUE);
+	if ((pProperties != nullptr) && (pProperties->GetParentCategory() != nullptr))
+	{
+		m_pPerformancePanel.Create(*pProperties->GetParentCategory());
+	}
+
 	// === APPLICATION BUTTON SETUP ===
 	// Create application button but keep it hidden
 	m_MainButton = new CMFCRibbonApplicationButton;

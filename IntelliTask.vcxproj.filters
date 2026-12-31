@@ -343,6 +343,9 @@
     <ClInclude Include="TextTools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="PerformancePanel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="IntelliTask.cpp">
@@ -403,6 +406,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="TextTools.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="PerformancePanel.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

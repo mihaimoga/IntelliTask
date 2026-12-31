@@ -503,6 +503,12 @@ void CProcessView::OnTimer(UINT_PTR nIDEvent)
 
 		UpdateList();
 
+		// The ribbon shares this timer, so the program does not wake up more often for it
+		if (m_pMainFrame != nullptr)
+		{
+			m_pMainFrame->UpdatePerformance();
+		}
+
 		m_nRefreshTimerID = static_cast<UINT>(SetTimer(REFRESH_TIMER_ID, REFRESH_INTERVAL, nullptr));
 	}
 

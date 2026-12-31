@@ -20,6 +20,7 @@ IntelliTask. If not, see <http://www.opensource.org/licenses/gpl-3.0.html>*/
 
 #include "ChildView.h"
 #include "ProcessView.h"
+#include "PerformancePanel.h"
 
 class CMainFrame : public CFrameWndEx
 {
@@ -34,6 +35,8 @@ public:
 
 // Operations
 public:
+	// Refreshes the CPU and memory usage of the ribbon
+	void UpdatePerformance() { m_pPerformancePanel.Update(); }
 
 // Overrides
 public:
@@ -56,6 +59,7 @@ protected:  // control bar embedded members
 	CMFCCaptionBar    m_wndCaptionBar;
 	// CChildView    m_wndView;
 	CProcessView*	m_pProcessView;
+	CPerformancePanel m_pPerformancePanel;
 
 // Generated message map functions
 protected:
